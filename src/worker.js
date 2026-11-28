@@ -1,7 +1,7 @@
 import { handleDemo, handleDemoAcessos } from "./demo.js";
 import { handleTicketPublico, handleTickets } from "./tickets.js";
 import { handleFaturaPublica, handleFaturas } from "./faturas.js";
-import { handleEquipa, handleEquipaAdmin } from "./equipa.js";
+import { handleEquipa, handleEquipaAdmin, marcarMudanca } from "./equipa.js";
 
 // ===== Autenticação simples (HTTP Basic) para /admin e /api =====
 function checkAuth(request, env) {
@@ -696,8 +696,8 @@ function distLinhaReta(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-// Zona onde estão todos os locais (Grande Porto até Santa Maria da Feira): resultados fora desta caixa são ignorados.
-// Antes, a procura pelo código postal da Divmac devolvia um ponto a ~140 km.
+// Zona onde estão todos os locais (Grande Porto, Gaia e Santa Maria da Feira): resultados fora desta caixa são ignorados.
+// Antes, a procura pelo código postal de um dos locais devolvia um ponto a ~140 km.
 const ZONA_ROTAS = { oeste: -8.85, este: -8.30, sul: 40.80, norte: 41.40 };
 const GEO_VERSAO = 2; // localizações guardadas por versões anteriores (sem a caixa) são recalculadas
 async function geocodificar(env, p) {
@@ -981,7 +981,9 @@ async function tratarPedido(request, env, ctx, url) {
     // /api/tickets/novo fica público: clientes reportam avarias em mpvending.pt/assistencia sem password
     if (url.pathname === "/api/tickets/novo") {
       try {
-        return await handleTicketPublico(request, env, ctx);
+        const res = await handleTicketPublico(request, env, ctx);
+        if (res.ok) ctx.waitUntil(marcarMudanca(env)); // tickets aparecem na página da reposição
+        return res;
       } catch (err) {
         return jsonResponse({ error: "Não foi possível registar o pedido. Tente novamente ou ligue-nos." }, 500);
       }
@@ -1128,7 +1130,9 @@ async function tratarPedido(request, env, ctx, url) {
 
     if (url.pathname === "/api/tickets") {
       try {
-        return await handleTickets(request, env);
+        const res = await handleTickets(request, env);
+        if (request.method !== "GET" && res.ok) ctx.waitUntil(marcarMudanca(env));
+        return res;
       } catch (err) {
         return jsonResponse({ error: err.message }, 500);
       }
