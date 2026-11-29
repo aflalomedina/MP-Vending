@@ -99,6 +99,23 @@ async function getSession(env, sessaoRecusada) {
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ===== Cópia de segurança dos relatórios do Metabase (usada só se o Metabase falhar) =====
+// Antes gravava-se a cada pedido (abrir o admin ≈ 7 escritas; separador Máquinas aberto ≈ 120/hora),
+// o que esgotava as 1 000 escritas diárias da KV gratuita. Agora: no máximo 1 cópia a cada 6 h por
+// relatório (≈ 2 escritas × 10 relatórios × 4 = 80/dia no pior caso). A hora da última cópia fica
+// numa chave pequena "cardem:<relatório>" e em memória, para não ler a cópia grande só para ver a idade.
+const COPIA_CARD_MS = 6 * 60 * 60 * 1000;
+const ultimaCopiaCard = new Map();
+async function guardarCopiaCard(env, key, corpo) {
+  const agora = Date.now();
+  if (agora - (ultimaCopiaCard.get(key) || 0) < COPIA_CARD_MS) return;
+  const guardada = Number(await env.HISTORY_KV.get(`cardem:${key}`)) || 0;
+  if (agora - guardada < COPIA_CARD_MS) { ultimaCopiaCard.set(key, guardada); return; }
+  ultimaCopiaCard.set(key, agora);
+  await env.HISTORY_KV.put(`card:${key}`, JSON.stringify({ em: new Date(agora).toISOString(), corpo }));
+  await env.HISTORY_KV.put(`cardem:${key}`, String(agora));
+}
+
 async function queryCard(env, cardId) {
   async function doQuery(sess) {
     return fetch(`${env.METABASE_URL}/api/card/${cardId}/query`, {
@@ -1179,8 +1196,9 @@ async function tratarPedido(request, env, ctx, url) {
       try {
         const data = await queryCard(env, cardId);
         const corpo = JSON.stringify(data);
-        // guarda a última resposta boa (até ~20 MB por chave na KV) para usar se o Metabase falhar
-        if (corpo.length < 20_000_000) ctx.waitUntil(env.HISTORY_KV.put(`card:${key}`, JSON.stringify({ em: new Date().toISOString(), corpo })).catch(() => {}));
+        // guarda a última resposta boa (até ~20 MB por chave na KV) para usar se o Metabase falhar —
+        // no máximo de 6 em 6 horas por relatório: o plano gratuito só permite 1 000 escritas/dia
+        if (corpo.length < 20_000_000) ctx.waitUntil(guardarCopiaCard(env, key, corpo).catch(() => {}));
         return new Response(corpo, { headers: { "Content-Type": "application/json" } });
       } catch (err) {
         // Metabase em baixo: devolve a última resposta boa, marcada como antiga
