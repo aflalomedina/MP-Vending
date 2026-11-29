@@ -581,7 +581,6 @@
   <button class="tab-btn" data-view="reposicao">Reposição e Layouts</button>
   <button class="tab-btn" data-view="produtos">Produtos</button>
   <button class="tab-btn" data-view="financeiro">Financeiro</button>
-  <button class="tab-btn" data-view="site">Site</button>
   <button class="tab-btn" data-view="smartcake">Smartcake</button>
   <button class="tab-btn" data-view="tarefas">Tarefas Pendentes</button>
   <button class="tab-btn" data-view="equipa">Equipa</button>
@@ -1098,41 +1097,6 @@
     </div>
   </div>
 
-  <div id="view-site" class="view">
-    <div class="panel full">
-      <h2>Estatísticas próprias (visitas + pedidos de proposta)</h2>
-      <div class="kpis" style="margin-bottom:14px;">
-        <div class="kpi"><div class="value" id="ownPageviews">—</div><div class="label">Visitas (últimos 30 dias)</div></div>
-        <div class="kpi"><div class="value" id="ownLeads">—</div><div class="label">Pedidos de proposta (leads)</div></div>
-        <div class="kpi"><div class="value" id="ownConversao">—</div><div class="label">Taxa de conversão</div></div>
-        <div class="kpi"><div class="value" id="ownTempoSessao">—</div><div class="label">Tempo médio de sessão</div></div>
-      </div>
-      <canvas id="chartOwnTracking" height="180"></canvas>
-    </div>
-
-    <div class="grid-2">
-      <div class="panel">
-        <h2>Dispositivos</h2>
-        <canvas id="chartSiteDevices" height="180"></canvas>
-      </div>
-      <div class="panel">
-        <h2>Localização dos visitantes</h2>
-        <div class="table-wrap" id="siteLocalizacaoWrap"><div class="state small">a carregar…</div></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="panel">
-        <h2>Páginas mais vistas</h2>
-        <div class="table-wrap" id="sitePaginasWrap"><div class="state small">a carregar…</div></div>
-      </div>
-      <div class="panel">
-        <h2>Origem do tráfego</h2>
-        <div class="table-wrap" id="siteReferrersWrap"><div class="state small">a carregar…</div></div>
-      </div>
-    </div>
-  </div>
-
   <div id="view-smartcake" class="view">
     <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">
       Produtos frescos (validade curta, tipicamente 5 dias) — subfamília "Frescos". Gestão cuidada de stock e vendas para reduzir quebras por validade.
@@ -1444,9 +1408,9 @@
     <div class="panel full">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
         <h2 style="margin:0;">Ao vivo <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--positive);margin-left:4px;vertical-align:middle;"></span></h2>
-        <span id="eqVivoHora" style="font-size:12px;color:var(--muted);"></span>
+        <span style="display:flex;gap:8px;align-items:center;"><span id="eqVivoHora" style="font-size:12px;color:var(--muted);"></span><button type="button" id="eqVivoAtualizar" style="border:1px solid var(--line);background:#fff;border-radius:4px;padding:4px 9px;font-size:12px;cursor:pointer;font-family:inherit;">↻ Atualizar</button></span>
       </div>
-      <div style="font-size:13px;color:var(--muted);margin:0 0 12px;">Onde está cada pessoa, como vão as caixas e a rota, e tudo o que foi feito hoje. Atualiza sozinho a cada 30 segundos.</div>
+      <div style="font-size:13px;color:var(--muted);margin:0 0 12px;">Onde está cada pessoa, como vão as caixas e a rota, e tudo o que foi feito hoje. Verifica sozinho a cada minuto e só recarrega quando há mudanças; para ver já, carregue em ↻ Atualizar.</div>
       <div id="eqVivoWrap"><div class="state small">a carregar…</div></div>
     </div>
 
@@ -7013,7 +6977,6 @@
       if (btn.dataset.view === 'reposicao') loadReposicaoView();
       if (btn.dataset.view === 'produtos') loadProdutosView();
       if (btn.dataset.view === 'financeiro') loadFinanceiroView();
-      if (btn.dataset.view === 'site') loadSiteView();
       if (btn.dataset.view === 'smartcake') loadSmartcakeView();
       if (btn.dataset.view === 'tarefas') loadTarefasView();
       if (btn.dataset.view === 'demo') loadDemoView();
@@ -7842,6 +7805,11 @@
   async function loadEquipaView() {
     eqCarregarVivo(); eqCarregarFaltas();
     if (!eqVivoTimer) eqVivoTimer = setInterval(() => { if (!document.hidden) eqVerificarVivo(); }, 60000);
+    const btAtual = document.getElementById('eqVivoAtualizar');
+    if (btAtual && !btAtual.dataset.ligado) {
+      btAtual.dataset.ligado = '1';
+      btAtual.addEventListener('click', async () => { btAtual.disabled = true; btAtual.textContent = 'a atualizar…'; await eqCarregarVivo(); btAtual.disabled = false; btAtual.textContent = '↻ Atualizar'; });
+    }
     try { await eqCarregarUsers(); eqRenderUsers(); } catch (err) { document.getElementById('eqUsersWrap').innerHTML = `<div class="state small error">Erro: ${escapeHtml(err.message)}</div>`; }
     eqCarregarOrdens(); eqCarregarPlanos(); eqCarregarTempos();
     if (eqEventosLigados) return;

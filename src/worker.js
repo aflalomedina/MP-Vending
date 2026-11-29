@@ -104,6 +104,7 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 // o que esgotava as 1 000 escritas diárias da KV gratuita. Agora: no máximo 1 cópia a cada 6 h por
 // relatório (≈ 2 escritas × 10 relatórios × 4 = 80/dia no pior caso). A hora da última cópia fica
 // numa chave pequena "cardem:<relatório>" e em memória, para não ler a cópia grande só para ver a idade.
+let cacheSnapshots = { em: 0, corpo: null };
 const COPIA_CARD_MS = 6 * 60 * 60 * 1000;
 const ultimaCopiaCard = new Map();
 async function guardarCopiaCard(env, key, corpo) {
@@ -184,6 +185,7 @@ async function handleSnapshot(request, env) {
     }
     const date = (payload && payload.date) || new Date().toISOString().slice(0, 10);
     await env.HISTORY_KV.put(`snapshot:${date}`, JSON.stringify(payload));
+  cacheSnapshots = { em: 0, corpo: null };
     return new Response(JSON.stringify({ ok: true, date }), {
       headers: { "Content-Type": "application/json" },
     });
@@ -193,25 +195,24 @@ async function handleSnapshot(request, env) {
     const date = url.searchParams.get("date");
 
     if (!date) {
-      // sem data específica: devolve TODOS os snapshots guardados, para uso no gráfico acumulado
-      const all = {};
-      let cursor;
-      do {
-        const listed = await env.HISTORY_KV.list({ prefix: "snapshot:", cursor });
-        for (const key of listed.keys) {
-          const value = await env.HISTORY_KV.get(key.name);
-          if (value) {
-            try {
-              all[key.name.replace("snapshot:", "")] = JSON.parse(value);
-            } catch {
-              // ignora entradas corrompidas
-            }
-          }
-        }
-        cursor = listed.list_complete ? undefined : listed.cursor;
-      } while (cursor);
+      // sem data específica: devolve TODOS os snapshots guardados, para uso no gráfico acumulado.
+      // Carregado sempre que se abre o admin (~1 leitura por dia de histórico): fica em memória 15 min.
+      if (!cacheSnapshots.corpo || Date.now() - cacheSnapshots.em > 15 * 60 * 1000) {
+        const all = {};
+        let cursor;
+        do {
+          const listed = await env.HISTORY_KV.list({ prefix: "snapshot:", cursor });
+          const valores = await Promise.all(listed.keys.map((key) => env.HISTORY_KV.get(key.name)));
+          listed.keys.forEach((key, i) => {
+            if (!valores[i]) return;
+            try { all[key.name.replace("snapshot:", "")] = JSON.parse(valores[i]); } catch { /* ignora entradas corrompidas */ }
+          });
+          cursor = listed.list_complete ? undefined : listed.cursor;
+        } while (cursor);
+        cacheSnapshots = { em: Date.now(), corpo: JSON.stringify(all) };
+      }
 
-      return new Response(JSON.stringify(all), {
+      return new Response(cacheSnapshots.corpo, {
         headers: { "Content-Type": "application/json" },
       });
     }
@@ -668,6 +669,7 @@ async function guardarResumoDiario(env, forcar) {
   const final = { ...base, ...resumo };
   delete final.porPontoVenda; delete final.porCategoria; // recalculados no admin a partir de porMaquina
   await env.HISTORY_KV.put(`snapshot:${agora.data}`, JSON.stringify(final));
+  cacheSnapshots = { em: 0, corpo: null };
   return { ok: true, date: agora.data, receitaTotal: resumo.receitaTotal, transacoes: resumo.transacoes };
 }
 
@@ -834,7 +836,9 @@ async function handleTrack(request, env) {
     pais: (request.cf && request.cf.country) || "Desconhecido",
     ts: new Date().toISOString(),
   };
-  await env.HISTORY_KV.put(`track:${evento}:${data}:${id}`, JSON.stringify(registo));
+  const texto = JSON.stringify(registo);
+  // os dados vão também nos metadados (até 1 KB): a estatística lê-os da listagem, sem 1 leitura por visita
+  await env.HISTORY_KV.put(`track:${evento}:${data}:${id}`, texto, texto.length < 1000 ? { metadata: registo } : undefined);
   return new Response(JSON.stringify({ ok: true }), {
     headers: {
       "Content-Type": "application/json",
@@ -843,24 +847,29 @@ async function handleTrack(request, env) {
   });
 }
 
+// estatísticas do site: guardadas em memória 10 min; registos novos trazem os dados nos metadados da
+// listagem (0 leituras); só os antigos, sem metadados, são lidos um a um
+let cacheTrack = { em: 0, promessa: null };
 async function handleTrackStats(env) {
-  const eventos = [];
-  let cursor;
-  do {
-    const listed = await env.HISTORY_KV.list({ prefix: "track:", cursor });
-    for (const key of listed.keys) {
-      const value = await env.HISTORY_KV.get(key.name);
-      if (value) {
-        try {
-          eventos.push(JSON.parse(value));
-        } catch {
-          // ignora entradas corrompidas
-        }
+  if (cacheTrack.promessa && Date.now() - cacheTrack.em < 10 * 60 * 1000) return cacheTrack.promessa;
+  cacheTrack = { em: Date.now(), promessa: (async () => {
+    const eventos = [];
+    let cursor;
+    do {
+      const listed = await env.HISTORY_KV.list({ prefix: "track:", cursor });
+      const semMeta = listed.keys.filter((k) => !k.metadata);
+      for (const k of listed.keys) if (k.metadata) eventos.push(k.metadata);
+      const valores = await Promise.all(semMeta.map((k) => env.HISTORY_KV.get(k.name)));
+      for (const value of valores) {
+        if (!value) continue;
+        try { eventos.push(JSON.parse(value)); } catch { /* ignora entradas corrompidas */ }
       }
-    }
-    cursor = listed.list_complete ? undefined : listed.cursor;
-  } while (cursor);
-  return eventos;
+      cursor = listed.list_complete ? undefined : listed.cursor;
+    } while (cursor);
+    return eventos;
+  })() };
+  cacheTrack.promessa.catch(() => { cacheTrack = { em: 0, promessa: null }; });
+  return cacheTrack.promessa;
 }
 
 async function handleDespesas(request, env) {
@@ -985,8 +994,10 @@ async function tratarPedido(request, env, ctx, url) {
           },
         });
       }
+      // estatísticas de visitas desativadas (o separador Site foi retirado do admin): não grava nada,
+      // para não gastar 1 escrita da KV por visita. As páginas antigas podem continuar a enviar.
       try {
-        return await handleTrack(request, env);
+        return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });
       } catch (err) {
         return new Response(JSON.stringify({ error: err.message }), {
           status: 500,
