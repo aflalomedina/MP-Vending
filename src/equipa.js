@@ -56,7 +56,9 @@ async function lerJSON(env, chave) {
 // listagem — e só recarregam tudo quando o sinal muda. Os ✅ das caixas e o registo do dia entram
 // no sinal por leitura direta, por isso não gastam escritas extra.
 export async function marcarMudanca(env) {
-  try { await env.HISTORY_KV.put("eq:versao", Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); } catch {}
+  const v = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  versaoMem = { v, em: Date.now() };
+  try { await env.HISTORY_KV.put("eq:versao", v); } catch {}
 }
 function resumoHash(texto) {
   let h = 5381;
@@ -74,16 +76,56 @@ async function calcularSinal(env, url) {
   return json({ sinal: `${hoje}.${versao || "0"}.${resumoHash((log || "") + "|" + caixas.map((c) => c || "").join("|"))}` });
 }
 
+// ===== Cache de listagens (poupa as 1 000 listagens/dia do plano gratuito) =====
+// 1) Visitas e planos são listados por MÊS (uma listagem) e não por dia: o separador Equipa pedia
+//    30–40 dias, um a um, e gastava ~110 listagens de cada vez que abria.
+// 2) O resultado fica em memória enquanto "eq:versao" não mudar (muda a cada escrita em visitas,
+//    tarefas, planos, utilizadores ou tickets) e no máximo 10 min. Pedidos em simultâneo partilham
+//    a mesma listagem. As caixas não são guardadas aqui: são sempre lidas na hora.
+const CACHE_LISTAS_MS = 10 * 60 * 1000;
+const cacheListas = new Map(); // chave → { versao, em, promessa }
+let versaoMem = { v: null, em: 0 };
+async function versaoAtual(env) {
+  if (versaoMem.v !== null && Date.now() - versaoMem.em < 3000) return versaoMem.v;
+  const v = (await env.HISTORY_KV.get("eq:versao")) || "0";
+  versaoMem = { v, em: Date.now() };
+  return v;
+}
+async function emCache(env, chave, produzir) {
+  const v = await versaoAtual(env);
+  const c = cacheListas.get(chave);
+  if (c && c.versao === v && Date.now() - c.em < CACHE_LISTAS_MS) return c.promessa;
+  const promessa = produzir();
+  cacheListas.set(chave, { versao: v, em: Date.now(), promessa });
+  promessa.catch(() => cacheListas.delete(chave));
+  if (cacheListas.size > 300) cacheListas.delete(cacheListas.keys().next().value);
+  return promessa;
+}
+// nomes das chaves com um prefixo (todas as páginas da listagem)
+export function chavesDoPrefixo(env, prefixo) {
+  return emCache(env, "k:" + prefixo, async () => {
+    const nomes = [];
+    let cursor;
+    do {
+      const listed = await env.HISTORY_KV.list({ prefix: prefixo, cursor });
+      for (const k of listed.keys) nomes.push(k.name);
+      cursor = listed.list_complete ? undefined : listed.cursor;
+    } while (cursor);
+    return nomes;
+  });
+}
+const PREFIXO_DIA_RE = /^(eq:(?:plano|visita):)(\d{4}-\d{2})-\d{2}:$/;
 async function listarPrefixo(env, prefixo) {
-  const out = [];
-  let cursor;
-  do {
-    const listed = await env.HISTORY_KV.list({ prefix: prefixo, cursor });
-    const valores = await Promise.all(listed.keys.map((k) => env.HISTORY_KV.get(k.name)));
-    for (const v of valores) { if (!v) continue; try { out.push(JSON.parse(v)); } catch {} }
-    cursor = listed.list_complete ? undefined : listed.cursor;
-  } while (cursor);
-  return out;
+  const valores = await emCache(env, "v:" + prefixo, async () => {
+    const m = PREFIXO_DIA_RE.exec(prefixo);
+    // prefixo de um dia → lista o mês inteiro uma vez e filtra
+    const nomes = (await chavesDoPrefixo(env, m ? m[1] + m[2] : prefixo)).filter((k) => k.startsWith(prefixo));
+    const brutos = await Promise.all(nomes.map((k) => env.HISTORY_KV.get(k)));
+    const out = [];
+    for (const v of brutos) { if (!v) continue; try { out.push(JSON.parse(v)); } catch {} }
+    return out;
+  });
+  return structuredClone(valores); // quem chama pode alterar os objetos sem estragar a cache
 }
 
 // datas em Lisboa (AAAA-MM-DD)
@@ -369,7 +411,7 @@ async function handleApiEquipa(request, env, s, caminho) {
       listarPrefixo(env, `eq:visita:${data}:`),
       visitaAberta(env, s.utilizador),
       listarOrdens(env),
-      listarTickets(env),
+      emCache(env, "tickets", () => listarTickets(env)).then((t) => structuredClone(t)), // tickets marcam mudança ao criar/alterar
     ]);
     const minhas = ordens.filter((o) => o.estado !== "Feita" && ordemParaMim(o, s));
     const pendentes = minhas
@@ -565,15 +607,12 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
   if (recurso === "utilizadores") {
     if (metodo === "GET") {
       const lista = [];
-      let cursor;
-      do {
-        const listed = await env.HISTORY_KV.list({ prefix: "eq:user:", cursor });
-        for (const k of listed.keys) {
-          const u = await lerJSON(env, k.name);
-          if (u) lista.push({ utilizador: k.name.slice(8), nome: u.nome, perfil: u.perfil, ativo: u.ativo !== false, criadoEm: u.criadoEm, ultimoAcesso: u.ultimoAcesso || null });
+      {
+        for (const nome of await chavesDoPrefixo(env, "eq:user:")) {
+          const u = await lerJSON(env, nome);
+          if (u) lista.push({ utilizador: nome.slice(8), nome: u.nome, perfil: u.perfil, ativo: u.ativo !== false, criadoEm: u.criadoEm, ultimoAcesso: u.ultimoAcesso || null });
         }
-        cursor = listed.list_complete ? null : listed.cursor;
-      } while (cursor);
+      }
       lista.sort((a, b) => a.nome.localeCompare(b.nome));
       return json({ utilizadores: lista, perfis: PERFIS });
     }
@@ -733,10 +772,10 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
       listarPrefixo(env, `eq:visita:${hoje}:`), lerJSON(env, `eq:log:${hoje}`), listarOrdens(env),
     ]);
     const pessoas = [];
-    for (const k of (await env.HISTORY_KV.list({ prefix: "eq:user:" })).keys) {
-      const u = await lerJSON(env, k.name);
+    for (const nomeChave of await chavesDoPrefixo(env, "eq:user:")) {
+      const u = await lerJSON(env, nomeChave);
       if (!u || u.ativo === false) continue;
-      const utilizador = k.name.slice(8);
+      const utilizador = nomeChave.slice(8);
       const minhas = visitasHoje.filter((v) => v.utilizador === utilizador).sort((a, b) => a.inicio.localeCompare(b.inicio));
       const aberta = await visitaAberta(env, utilizador);
       pessoas.push({
