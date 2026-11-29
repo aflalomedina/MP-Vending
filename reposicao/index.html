@@ -67,6 +67,13 @@
   .fotos { display:flex; gap:6px; margin-top:8px; }
   .fotos img { width:72px; height:72px; object-fit:cover; border-radius:6px; border:1px solid var(--line); }
   .caixa-pronta { border-color:var(--positive); }
+  .viatura { border:2px solid var(--line); }
+  .viatura.pronto { border-color:var(--positive); background:#F2FBF5; }
+  .viatura h2 { margin:0 0 2px; }
+  .viatura tr.otg { cursor:pointer; }
+  .viatura tr.otg td.cx { width:34px; font-size:20px; text-align:center; padding:8px 2px; }
+  .viatura tr.otg.on td:not(.cx) { color:var(--muted); text-decoration:line-through; }
+  .viatura .menos { color:var(--negative); font-size:12px; font-weight:600; white-space:nowrap; }
   tr.chk { cursor:pointer; -webkit-tap-highlight-color:transparent; }
   tr.chk td.cx { width:34px; font-size:22px; line-height:1; text-align:center; padding:8px 2px; }
   tr.chk.on td:not(.cx) { color:var(--muted); text-decoration:line-through; }
@@ -442,9 +449,69 @@
           <div style="margin-top:10px;"><input class="campo" placeholder="Outra nota sobre esta caixa (opcional)" value="${esc(c.faltas || '')}" data-faltas="${esc(pl.id)}|${esc(p.localId)}" /></div>
           <div class="botoes"><button class="btn grande ${c.pronta ? '' : 'verde'}" data-pronta="${esc(pl.id)}|${esc(p.localId)}|${c.pronta ? '0' : '1'}">${c.pronta ? 'Desmarcar' : '📦 Caixa pronta'}</button></div>
         </div>`;
-      }).join('');
+      }).join('') + htmlViatura(pl, prontas);
     }).join('');
     ligarAcoes(el);
+    el.querySelectorAll('[data-otg]').forEach((tr) => tr.onclick = () => {
+      const [plId, prod] = [tr.dataset.otg, tr.dataset.prod];
+      const marcados = otgLer(plId);
+      if (marcados.has(prod)) marcados.delete(prod); else marcados.add(prod);
+      otgGravar(plId, marcados);
+      tr.classList.toggle('on', marcados.has(prod)); tr.querySelector('.cx').textContent = marcados.has(prod) ? '✅' : '⬜';
+      const cont = document.querySelector(`[data-otgconta="${CSS.escape(plId)}"]`);
+      if (cont) cont.textContent = `${marcados.size} de ${tr.closest('tbody').children.length} lançados na app`;
+    });
+    el.querySelectorAll('[data-otgcopiar]').forEach((b) => b.onclick = async () => {
+      const pl = dia.planos.find((x) => x.id === b.dataset.otgcopiar);
+      const texto = cargaViatura(pl).linhas.map((l) => `${l.produto}\t${l.qtd}`).join('\n');
+      try { await navigator.clipboard.writeText(texto); b.textContent = '✓ Lista copiada'; } catch { b.textContent = 'Não deu para copiar'; }
+      setTimeout(() => { b.textContent = '📋 Copiar lista'; }, 2500);
+    });
+  }
+
+  // ---------- carregamento da viatura (para lançar na app On the Go) ----------
+  // Soma, por produto, o que foi REALMENTE para as caixas: o previsto, menos o que ficou em falta.
+  function cargaViatura(pl) {
+    const porProduto = new Map();
+    for (const p of pl.paragens) {
+      const c = pl.caixas[p.localId] || {};
+      for (const it of p.itens) {
+        if (!(it.aLevar > 0)) continue;
+        const falta = c.emFalta && c.emFalta[it.maquina + '|' + it.produto];
+        const r = porProduto.get(it.produto) || { produto: it.produto, qtd: 0, previsto: 0 };
+        r.qtd += falta ? falta.pus : it.aLevar;
+        r.previsto += it.aLevar;
+        porProduto.set(it.produto, r);
+      }
+    }
+    const linhas = [...porProduto.values()].filter((r) => r.qtd > 0 || r.previsto > 0)
+      .sort((a, b) => a.produto.localeCompare(b.produto, 'pt'));
+    return { linhas, total: linhas.reduce((s, r) => s + r.qtd, 0) };
+  }
+  // o que já foi lançado na app fica só neste telemóvel (não gasta nada no servidor)
+  function otgLer(plId) { try { return new Set(JSON.parse(localStorage.getItem('otg:' + plId) || '[]')); } catch { return new Set(); } }
+  function otgGravar(plId, set) { try { localStorage.setItem('otg:' + plId, JSON.stringify([...set])); } catch {} }
+  function htmlViatura(pl, prontas) {
+    const todas = prontas === pl.paragens.length;
+    const { linhas, total } = cargaViatura(pl);
+    if (!linhas.length) return '';
+    const marcados = otgLer(pl.id);
+    const lancados = linhas.filter((l) => marcados.has(l.produto)).length;
+    return `<div class="cartao viatura ${todas ? 'pronto' : ''}">
+      <h2>🚐 Carregamento da viatura</h2>
+      <div class="sub">${todas
+        ? `Todas as caixas estão prontas. Lança estes números na app <b>On the Go → Carregamento da viatura</b>. Toca em cada produto depois de o lançares.`
+        : `Fica completo quando as caixas estiverem todas prontas (${prontas} de ${pl.paragens.length}). Os números ainda podem mudar se marcares faltas.`}</div>
+      <div class="sub" style="margin-top:6px;"><b>${linhas.length} produtos · ${total} unidades</b>${todas ? ` · <span data-otgconta="${esc(pl.id)}">${lancados} de ${linhas.length} lançados na app</span>` : ''}</div>
+      <table style="margin-top:8px;"><thead><tr>${todas ? '<th></th>' : ''}<th>Produto</th><th class="n">Carregar</th></tr></thead><tbody>
+      ${linhas.map((l) => {
+        const on = todas && marcados.has(l.produto);
+        const menos = l.previsto - l.qtd;
+        return `<tr ${todas ? `class="otg ${on ? 'on' : ''}" data-otg="${esc(pl.id)}" data-prod="${esc(l.produto)}"` : ''}>${todas ? `<td class="cx">${on ? '✅' : '⬜'}</td>` : ''}<td>${esc(l.produto)}${menos > 0 ? ` <span class="menos">(−${menos} em falta)</span>` : ''}</td><td class="levar">${l.qtd}</td></tr>`;
+      }).join('')}
+      </tbody></table>
+      ${todas ? `<div class="botoes"><button class="btn" data-otgcopiar="${esc(pl.id)}">📋 Copiar lista</button></div>` : ''}
+    </div>`;
   }
   async function marcarItem(tr) {
     const [pi, localId, ii] = tr.dataset.item.split('|');
