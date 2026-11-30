@@ -717,10 +717,15 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
       let responsavelNome = "";
       if (responsavel) { const u = await lerJSON(env, `eq:user:${responsavel}`); if (!u) return json({ error: "Repositor desconhecido." }, 400); responsavelNome = u.nome; }
       // "substituir": apaga os planos desse dia para o mesmo repositor (reenviar depois de mudar a seleção)
+      // Reenviar mantém o MESMO número de plano: os ✅ e as faltas já marcados nas caixas ficam ligados
+      // a ele (antes o plano novo tinha outro número e as marcações do preparador "desapareciam").
+      let idAnterior = null;
       if (b.substituir) for (const pl of await listarPrefixo(env, `eq:plano:${data}:`)) {
-        if ((pl.responsavel || "") === responsavel) { await env.HISTORY_KV.delete(`eq:plano:${pl.id}`); }
+        if ((pl.responsavel || "") !== responsavel) continue;
+        if (!idAnterior) idAnterior = pl.id;
+        else await env.HISTORY_KV.delete(`eq:plano:${pl.id}`);
       }
-      const id = `${data}:${aleatorio(4)}`;
+      const id = idAnterior || `${data}:${aleatorio(4)}`;
       const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
       const plano = {
         id, data, responsavel, responsavelNome, criadoEm: new Date().toISOString(),
@@ -752,7 +757,24 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
       const corpoPlano = JSON.stringify(plano);
       if (corpoPlano.length > 2_000_000) return json({ error: "Plano demasiado grande." }, 400);
       await env.HISTORY_KV.put(`eq:plano:${id}`, corpoPlano, { expirationTtl: VISITA_TTL_S });
-      return json({ ok: true, id });
+      if (idAnterior) {
+        // caixa já dada como pronta mas o plano reenviado tem produtos novos por tratar → volta a "por fazer"
+        const caixas = await lerJSON(env, `eq:caixas:${id}`);
+        if (caixas) {
+          let mudou = false;
+          for (const x of plano.paragens) {
+            const c = caixas[x.localId];
+            if (!c || !c.pronta) continue;
+            const porTratar = x.itens.filter((it) => it.aLevar > 0).some((it) => {
+              const k = `${it.maquina}|${it.produto}`;
+              return !(c.itens && c.itens[k]) && !(c.emFalta && c.emFalta[k]);
+            });
+            if (porTratar) { c.pronta = false; mudou = true; }
+          }
+          if (mudou) await env.HISTORY_KV.put(`eq:caixas:${id}`, JSON.stringify(caixas), { expirationTtl: VISITA_TTL_S });
+        }
+      }
+      return json({ ok: true, id, mantido: !!idAnterior });
     }
     if (metodo === "DELETE") {
       const id = url.searchParams.get("id") || "";
@@ -814,14 +836,27 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
     const datas = Array.from({ length: dias + 1 }, (_, i) => somarDias(hoje, 1 - i)); // inclui amanhã (caixas feitas à tarde)
     const porDia = await Promise.all(datas.map((d) => planosDoDia(env, d)));
     const faltas = [];
-    for (const lista of porDia) for (const pl of lista) for (const x of pl.paragens) {
-      const c = pl.caixas[x.localId] || {};
-      for (const [chave, f] of Object.entries(c.emFalta || {})) {
-        const [maquina, ...resto] = chave.split("|");
-        faltas.push({ data: pl.data, planoId: pl.id, localId: x.localId, local: x.nome, maquina, produto: resto.join("|"), pus: f.pus, precisava: f.precisava, falta: f.precisava - f.pus, por: f.por, em: f.em });
+    const nomeLocal = (localId, pl) => ((pl && pl.paragens.find((x) => x.localId === localId)) || locais.porId[localId] || {}).nome || localId;
+    const juntarFaltas = (data, planoId, caixas, pl) => {
+      for (const [localId, c] of Object.entries(caixas || {})) {
+        const local = nomeLocal(localId, pl);
+        for (const [chave, f] of Object.entries(c.emFalta || {})) {
+          const [maquina, ...resto] = chave.split("|");
+          faltas.push({ data, planoId, localId, local, maquina, produto: resto.join("|"), pus: f.pus, precisava: f.precisava, falta: f.precisava - f.pus, por: f.por, em: f.em });
+        }
+        if (c.faltas) faltas.push({ data, planoId, localId, local, maquina: "", produto: "", nota: c.faltas, por: c.por || "", em: c.em || null });
       }
-      if (c.faltas) faltas.push({ data: pl.data, planoId: pl.id, localId: x.localId, local: x.nome, maquina: "", produto: "", nota: c.faltas, por: c.por || "", em: c.em || null });
-    }
+    };
+    const idsAtuais = new Set();
+    for (const lista of porDia) for (const pl of lista) { idsAtuais.add(pl.id); juntarFaltas(pl.data, pl.id, pl.caixas, pl); }
+    // caixas de planos que foram reenviados antes de o reenvio manter o número: as faltas continuam a contar
+    const conjuntoDatas = new Set(datas);
+    const meses = [...new Set(datas.map((d) => d.slice(0, 7)))];
+    const orfas = (await Promise.all(meses.map((m) => chavesDoPrefixo(env, `eq:caixas:${m}`)))).flat()
+      .map((k) => k.slice("eq:caixas:".length))
+      .filter((planoId) => PLANO_ID.test(planoId) && conjuntoDatas.has(planoId.slice(0, 10)) && !idsAtuais.has(planoId));
+    const caixasOrfas = await Promise.all(orfas.map((planoId) => lerJSON(env, `eq:caixas:${planoId}`)));
+    orfas.forEach((planoId, i) => juntarFaltas(planoId.slice(0, 10), planoId, caixasOrfas[i], null));
     faltas.sort((a, b) => String(b.em || b.data).localeCompare(String(a.em || a.data)));
     return json({ faltas });
   }
