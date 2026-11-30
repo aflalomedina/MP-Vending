@@ -553,6 +553,9 @@
     .tickets-alerta { padding: 10px 12px; }
     .tk-lista { grid-template-columns: 1fr; }
   }
+  .maq-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; font-weight: 600; line-height: 16px; vertical-align: 1px; white-space: nowrap; letter-spacing: .01em; }
+  .maq-cafe { background: #F1E4D6; color: #7A4A1E; }
+  .maq-snacks { background: #FFEBCC; color: #9A5200; }
 </style>
 </head>
 <body data-view="diarias">
@@ -1585,6 +1588,10 @@
   // Nome do produto -> nome da subfamília (fonte: export de produtos + famílias)
   const NAME_TO_SUBFAMILIA = {"Coca Cola Zero Lata 33 Cl":"Snacks","Leite Uht Achocolatado Agros 200 Ml":"Snacks","Snack de Chocolate Snickers 50 G":"Snacks","MACA DESIDRAT VERDE FRUBIS 20G":"Snacks","Tortitas Milho Caçarola Crackies Chocolate 22,6":"Snacks","Tisana Pleno Chá Verde e Limão PET 33 Cl":"Bebidas","Bolacha Maria sem Açúcar Doses":"Snacks","Bolachas Crackers Tuc Originais 31 G":"Bolachas","Barras Cereais Linha Nacional Chocolate 23 G":"Snacks","Pastilhas Elásticas Chiclets Spearmint 16,5 G":"Snacks","Coca Cola Original Lata 33 Cl":"Bebidas","Ice Tea Lipton Limão Lata 33 Cl":"Snacks","Ice Tea Lipton Pêssego Lata 33 Cl":"Snacks","Guaraná Brasil Lata 33 Cl":"Bebidas","Refrigerante com Gás Seven Up Lata 33 Cl":"Snacks","Pão com Chouriço":"Frescos","Pizza":"Frescos","Croissant Simples":"Snacks","Bolachas Marinheiras Cem Porcento Chia Mini 50 G":"Bolachas","Tortitas Milho Caçarola Crackies Chocolate 22,6 G":"Snacks","REF S/G FRESKY F TROP TET 20CL":"Bebidas","REF S/G FRESKY LAR TET 20CL":"Snacks","NAPOLITANAS AMANH CACAU 45GR":"Snacks","Snack de Chocolate Twix 50 G":"Chocolates","Snack de Chocolate Mars 45 G":"Chocolates","Kit Kat 41,5 Gr":"Chocolates","Lion 42 Gr":"Chocolates","Santal Active Drink Laranja/Cenoura":"Bebidas","Croissant Aurora Simples 240gr":"Snacks","7Up 33cl - SDR":"Bebidas","Bolacha Cracker TUC Ervas Aromáticas":"Snacks","Bebida Energetica Hell Classic 25cl":"Bebidas","Sumol Laranja Lata 33cl":"Bebidas","Ice Tea Pessego Continente 20cl":"Bebidas","Batata Frita Barrosã 45g":"Snacks","BEB ENERGÉTICA BE POWER LATA 25C":"Snacks","Oreo original 6 66g":"Bolachas","Bola de Carne":"Frescos","Pepsi Cola Zero Lata 33 Cl (SDR)":"Bebidas","NAPOLITANA SCHOCO CHOC":"Snacks","ICE TEA AMANH PES TET 20CL":"Bebidas","Cerveja sem álcool super bock 00% lata":"Bebidas","Café longo especial":"Compostos","Café pingado especial":"Compostos","Garoto especial":"Compostos","Capuccino especial":"Compostos","Mocaccino especial":"Compostos","Galão XL":"Compostos","Chocolate Forte XL":"Compostos","Chocolate com Leite XL":"Compostos","Capuccino XL":"Compostos","Chá Limão XL":"Compostos","Capuccino Baunilha XL":"Compostos","Café c/ Chocolate":"Compostos","Chá Frutos Vermelhos":"Compostos","Capuccino c/ Chocolate":"Compostos","Copo":"Compostos","Água quente":"Compostos","Descafeinado Mocaccino":"Compostos","Café Caramelo":"Compostos","Descafeinado Garoto":"Compostos","Café c/Chocolate Solúvel":"Compostos","ND":"Snacks","Fatia Bolo Cenoura com Chocolate":"Snacks","Salame de Chocolate Ecobol":"Snacks","Kinder Bueno":"Chocolates","Kinder Delice":"Chocolates","Napolitana Chocolate 45 Gr - Bitee":"Snacks","Croissant Recheado com Cacau 60 Gr - Belino":"Snacks","Açucar 1 Kg":"Solúveis / Recipientes","Café em Grão 1Kg":"Solúveis / Recipientes","Bidón 20L":"Solúveis / Recipientes","Descafeinado 100gr Amanhecer":"Solúveis / Recipientes","Cocoa GO! Choco":"Solúveis / Recipientes","Café Sical":"Solúveis / Recipientes","Trik - Salty Sticks":"Snacks","Vendin - Preparado Base de Leite 750 Gr":"Solúveis / Recipientes","DaVinci - Capuccino Avelã 1 Kg":"Solúveis / Recipientes","Chá Limão":"Solúveis / Recipientes","Copos de Papel 6oz  180ml":"Solúveis / Recipientes","Copo Plástico Branco 165CC 3000un":"Solúveis / Recipientes","Paletinas madeira 90x10x1.3mm (3750un)":"Solúveis / Recipientes","Copos Plástico Marrom para Vending 160ml (3000un)":"Solúveis / Recipientes","Bolo de Laranja":"Snacks","Batatas Fritas - Super Douradas Onduladas 40gr":"Snacks","Dulcesol - Zebra":"Snacks","Frisumo Laranja Lata 0.33cl":"Snacks","Kas Limão":"Bebidas","TPA Ellectro":"ND","Cretamel - Barra de Amendoim Com Mel  40 Gr":"Snacks","Mr Brownie - Chocolate Brownies 50 Gr":"Chocolates","Fatia de Bolo iogurte":"Snacks","SUMO AMANH 100% LAR TET 20CL":"Bebidas","Agua UP 0,5L":"Bebidas","Wafer de Cacau com Recheio Avelã - My Motto":"Bolachas","Crispy Bar de Chocolate e Aveia  40 Gr - Sante":"Bolachas","Caramel GO! Capuccino em Pó":"Solúveis / Recipientes","Simat - Chá de Menta":"Solúveis / Recipientes","Bebida Energetica Hell Zero 25cl":"Bebidas","Iogurte Liquido Longa Vida Tropical":"ND","Café em Grão Caffier Robusta":"Solúveis / Recipientes","Copos de Plástico 166ml":"Solúveis / Recipientes","Limonada 500 ml - Enjoy":"Bebidas","Bolacha Fit de Cereais e Cacau 50 Gr Sante":"Bolachas","Amendoins Mel e Mostarda 70gr - Zigi":"Snacks","Depósito SDR embalagem":"ND","Coca-Coca Original Lata 33cl - SDR":"Bebidas","Fatia Bolo Ecobolos (Variados)":"Snacks","Açucar Amanhecer 1KG Sticks 4g x250":"Solúveis / Recipientes","Empada de Frango":"Sandes","Kit Kat Chunky Funky 40g":"Chocolates","Tarte de Amêndoa 80Gr":"Snacks","Barra Go On Energy 45 Gr Sante":"Chocolates","Trik - Crackers Original 110gr":"Snacks","Bebida Energetica Hell Classic 250ml (SDR)":"Bebidas","Kings - Soft Cookies com Pedaços de Chocolate Triplo 40gr":"Bolachas","Padaria da Arrifana - Folhado de Chocolate 4 Uni 70 Gr":"Snacks","Guarana Antartica lata 33cl":"Bebidas","Kinder Bueno White 39g":"Chocolates","7UP - Refrigerante com Gás Zero Mint 330ml (SDR)":"Bebidas","Bitee - Croissant Recheio Cacau 60g":"Snacks","Vidal - Mega Sweet Mix 90 Gr":"Snacks","Poker Wafer Cacao":"Bolachas","Coca Cola Original Lata Sleek (SDR)":"Bebidas","Agua Rioba 50cl (SDR)":"Bebidas","Guaraná Brasil 33cl (Sdr)":"Bebidas","Agua S. Martinho 50cl (SDR)":"Bebidas","Açucar Sidul 1kg":"ND","Tisana Pleno Chá Verde e Limão PET 33 Cl (SDR)":"Bebidas","Ristora - Chá Limão 1Kg":"Solúveis / Recipientes","Descafeinado Laqtia 250 g":"Solúveis / Recipientes","Bolo de Arroz":"Frescos","Sande Mista Mistura Cacetinho":"Sandes","Lanche Fiambre":"Frescos","Bebida Energetica Hell Zero 25cl - SDR":"Bebidas","Hell Energy Coffee Latte 250ml":"Bebidas","7Up Sleek 330ml":"Bebidas","Frisumo Laranja Lata 0.33cl (SDR)":"Bebidas","Fuze Tea Pêssego Sleek 330ml - SDR":"Bebidas","Bitee - Bolachas Húngaras 70 Gr":"Bolachas","Café Normal":"Compostos","Chá":"Compostos","Chocolate":"Compostos","Capuccino":"Compostos","Café Pingado":"Compostos","Galão":"Compostos","Leite":"Compostos","Chocolate c/ Leite":"Compostos","Moccaccino":"Compostos","Café Curto":"Compostos","Café Longo":"Compostos","Garoto":"Compostos","Chocolate Forte":"Compostos","Café Solúvel":"Compostos","Descafeinado Curto":"Compostos","Descafeinado Normal":"Compostos","Descafeinado Longo":"Compostos","Descafeinado Capuccino c/ chocolate":"Compostos","Descafeinado Pingado":"Compostos","Descafeinado Galão":"Compostos","Capuccino de Avelã":"Compostos","Capuccino de caramelo":"Compostos","Capuccino de baunilha":"Compostos","Leite c/ chocolate":"Compostos","Café Curto Solúvel":"Compostos","Café Longo Solúvel":"Compostos","Café Pingado Solúvel":"Compostos","Galão Solúvel":"Compostos","Capuccino Solúvel":"Compostos","Mocacciono Solúvel":"Compostos","Chocolate Crema":"Compostos","Leite com Café":"Compostos"};
 
+  // etiqueta pequena "café" / "snacks" junto ao número da máquina (no texto das listas de escolha: " · snacks")
+  const tipoMaq = (m) => isSnackMachine(m) ? 'snacks' : 'café';
+  const maqTag = (m) => /^\d{3}(-S)?$/.test(m || '') ? `<span class="maq-tag maq-${isSnackMachine(m) ? 'snacks' : 'cafe'}">${tipoMaq(m)}</span>` : '';
+  const machineLabelTipo = (m) => /^\d{3}(-S)?$/.test(m || '') ? `${machineLabel(m)} · ${tipoMaq(m)}` : machineLabel(m);
   function machineLabel(matricula) {
     if (MAQUINAS_OFFLINE[matricula]) return MAQUINAS_OFFLINE[matricula];
     const pdv = MACHINES[matricula];
@@ -2155,7 +2162,7 @@
           <tbody>
             ${linhas.map(l => `
               <tr>
-                <td>${pdvLabel(l.maquina)}</td>
+                <td>${pdvLabel(l.maquina)}${maqTag(l.maquina)}</td>
                 <td>${l.maquina}</td>
                 <td class="num">${fmtEUR(l.valor)}</td>
               </tr>
@@ -2565,7 +2572,7 @@
     const selectMaquina = document.getElementById('vendasMesMaquina');
     if (!selectMaquina.options.length) {
       const maquinas = Object.keys(MACHINES).filter(m => !MAQUINAS_EXCLUIDAS.has(m)).sort();
-      selectMaquina.innerHTML = maquinas.map(m => `<option value="${m}">${machineLabel(m)}</option>`).join('');
+      selectMaquina.innerHTML = maquinas.map(m => `<option value="${m}">${machineLabelTipo(m)}</option>`).join('');
       selectMaquina.onchange = drawVendasMes;
     }
     drawVendasMes();
@@ -3171,7 +3178,7 @@
     const linhas = baixos.map(r => `
       <tr>
         <td>${r.NOME_PRODUTO ?? '—'}</td>
-        <td>${machineLabel(r.MATRICULA_MAQUINA)}</td>
+        <td>${machineLabel(r.MATRICULA_MAQUINA)}${maqTag(r.MATRICULA_MAQUINA)}</td>
         <td>${r.CODIGO_SELETOR ?? '—'}</td>
         <td class="num">${fmtInt(r.sum)}</td>
         <td class="num">${fmtInt(r.STOCK_MIN_CONF)}</td>
@@ -3218,7 +3225,7 @@
               const dataFmt = l.data ? new Date(l.data).toLocaleDateString('pt-PT') : '—';
               return `
                 <tr>
-                  <td>${pdvLabel(l.maquina)}</td>
+                  <td>${pdvLabel(l.maquina)}${maqTag(l.maquina)}</td>
                   <td>${l.maquina}</td>
                   <td class="num">${fmtInt(l.capacidade)}</td>
                   <td class="num">${fmtInt(l.saldo)}</td>
@@ -3243,7 +3250,7 @@
     const selectMaquina = document.getElementById('alertaMaquinaFiltro');
     const maquinas = Array.from(new Set(stockAlertRows.map(r => r.MATRICULA_MAQUINA))).sort();
     selectMaquina.innerHTML = '<option value="">Todas</option>' +
-      maquinas.map(m => `<option value="${m}">${machineLabel(m)}</option>`).join('');
+      maquinas.map(m => `<option value="${m}">${machineLabelTipo(m)}</option>`).join('');
     selectMaquina.onchange = paintStockAlerts;
     document.getElementById('alertaProdutoPesquisa').oninput = paintStockAlerts;
 
@@ -3260,7 +3267,7 @@
     }
     const linhas = rows.map(r => `
       <tr>
-        <td>${machineLabel(r.MATRICULA_MAQUINA)}</td>
+        <td>${machineLabel(r.MATRICULA_MAQUINA)}${maqTag(r.MATRICULA_MAQUINA)}</td>
         <td>${r.CODIGO_SELETOR ?? '—'}</td>
         <td>${r.NOME_PRODUTO ?? '—'}</td>
         <td class="num">${fmtInt(r.sum)}</td>
@@ -3295,7 +3302,7 @@
       const select = document.getElementById('snackMachineFilter');
       const matriculas = Array.from(new Set(snackStockRows.map(r => r.MATRICULA_MAQUINA))).sort();
       select.innerHTML = '<option value="">Todas</option>' +
-        matriculas.map(m => `<option value="${m}">${machineLabel(m)}</option>`).join('');
+        matriculas.map(m => `<option value="${m}">${machineLabelTipo(m)}</option>`).join('');
       select.onchange = () => {
         const val = select.value;
         paintSnackStockTable(val ? snackStockRows.filter(r => r.MATRICULA_MAQUINA === val) : snackStockRows);
@@ -3505,7 +3512,7 @@
     let guardado = [];
     try { guardado = JSON.parse(localStorage.getItem('rotaCafes') || '[]'); } catch {}
     wrap.innerHTML = `<span style="color:var(--muted);margin-right:6px;">Máquinas de café a visitar:</span>` + cafes.map(m =>
-      `<label style="display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;cursor:pointer;white-space:nowrap;"><input type="checkbox" class="rota-cafe" value="${m}" ${guardado.includes(m) ? 'checked' : ''}/> ${escapeHtml(machineLabel(m))}</label>`).join('');
+      `<label style="display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;cursor:pointer;white-space:nowrap;"><input type="checkbox" class="rota-cafe" value="${m}" ${guardado.includes(m) ? 'checked' : ''}/> ${escapeHtml(machineLabel(m))}${maqTag(m)}</label>`).join('');
     wrap.addEventListener('change', () => {
       try { localStorage.setItem('rotaCafes', JSON.stringify(Array.from(wrap.querySelectorAll('.rota-cafe:checked')).map(x => x.value))); } catch {}
       agendarRota();
@@ -3797,7 +3804,7 @@
       <table>
         <thead><tr><th>Máquina</th>${grid.produtos.map(p => `<th class="num">${p.nome} <span style="font-weight:400;">(arm. 7: ${fmtInt(p.disp)})</span></th>`).join('')}</tr></thead>
         <tbody>
-          ${grid.maquinas.map((m, mi) => `<tr><td>${machineLabel(m.maquina)}</td>${m.cel.map((c, pi) => c
+          ${grid.maquinas.map((m, mi) => `<tr><td>${machineLabel(m.maquina)}${maqTag(m.maquina)}</td>${m.cel.map((c, pi) => c
             ? `<td class="num" data-label="${grid.produtos[pi].nome} · stock ${fmtInt(c.stock)}/${fmtInt(c.capacidade)}"><input type="number" min="0" inputmode="numeric" class="sc-input" data-m="${mi}" data-p="${pi}" value="${guardado[mi + '|' + pi] || ''}" style="${inputStyle}" /><div style="font-size:11px;color:var(--muted);">stock ${fmtInt(c.stock)}/${fmtInt(c.capacidade)}</div></td>`
             : `<td class="num" data-label="${grid.produtos[pi].nome} · fora do layout"><input type="number" min="0" inputmode="numeric" class="sc-input" data-m="${mi}" data-p="${pi}" value="${guardado[mi + '|' + pi] || ''}" style="${inputStyle}" /><div style="font-size:11px;color:var(--muted);">fora do layout</div></td>`).join('')}</tr>`).join('')}
           <tr style="font-weight:600;"><td>Total / disponível</td>${grid.produtos.map((p, pi) => `<td class="num sc-total" data-label="${p.nome}" data-p="${pi}">0 / ${fmtInt(p.disp)}</td>`).join('')}</tr>
@@ -5218,7 +5225,7 @@
         bits.push(`cap. ${l.cap}${l.limitado ? ' (no máximo)' : ''}`);
         return `<div style="font-size:10.5px;color:var(--muted);line-height:1.3;">${bits.join(' · ')}</div>`;
       };
-      wrap.innerHTML = `<table><thead><tr><th>Produto</th>${ms.map(m => `<th class="num">${escapeHtml(machineLabel(m))}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+      wrap.innerHTML = `<table><thead><tr><th>Produto</th>${ms.map(m => `<th class="num">${escapeHtml(machineLabel(m))}${maqTag(m)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
         ${prodsGrelha.map(p => `<tr><td>${escapeHtml(p)}</td>${ms.map(m => { const l = cel[p + '|' + m]; return `<td class="num">${l && l.q ? `<b>${l.q}</b>${nota(l)}` : (l && !l.foraLayout && (l.vendido || l.histSemana >= 0.5) ? `0${nota(l)}` : '—')}</td>`; }).join('')}<td class="num"><b>${porProd[p].q}</b></td></tr>`).join('')}
         <tr style="font-weight:600;"><td>Total</td>${ms.map(m => `<td class="num">${prodsGrelha.reduce((s, p) => s + ((cel[p + '|' + m] || {}).q || 0), 0)}</td>`).join('')}<td class="num">${prodsGrelha.reduce((s, p) => s + porProd[p].q, 0)}</td></tr>
       </tbody></table>`;
@@ -5617,7 +5624,7 @@
     const maqs = Object.entries(porMaq).sort((a, b) => b[1] - a[1]);
     const totMaq = maqs.reduce((s, x) => s + x[1], 0);
     document.getElementById('prodDetalheMaquinas').innerHTML = maqs.length
-      ? `<table><thead><tr><th>Máquina</th><th class="num">Unidades</th><th class="num">%</th><th class="num">Por dia</th></tr></thead><tbody>${maqs.map(([mq, q]) => `<tr><td>${escapeHtml(machineLabel(mq))}</td><td class="num">${fmtInt(q)}</td><td class="num">${(q / totMaq * 100).toFixed(0)}%</td><td class="num">${fmt1(q / Math.max(1, diasMaq))}</td></tr>`).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>Máquina</th><th class="num">Unidades</th><th class="num">%</th><th class="num">Por dia</th></tr></thead><tbody>${maqs.map(([mq, q]) => `<tr><td>${escapeHtml(machineLabel(mq))}${maqTag(mq)}</td><td class="num">${fmtInt(q)}</td><td class="num">${(q / totMaq * 100).toFixed(0)}%</td><td class="num">${fmt1(q / Math.max(1, diasMaq))}</td></tr>`).join('')}</tbody></table>`
       : '<div class="state small">Sem dados por máquina neste período (existem desde ~20/09).</div>';
     const hs = Object.keys(porHora).map(Number).sort((a, b) => a - b);
     document.getElementById('prodDetalheHoras').innerHTML = hs.length
@@ -5666,8 +5673,8 @@
     wrap.innerHTML = (cobertura ? '' : '<div class="state small" style="margin-bottom:8px;">Ainda não há 8 semanas seguidas de dados diários para comparar subidas e descidas.</div>') + `<div class="prod-alertas">
       ${bloco('A cair (−30% ou mais)', 'var(--negative)', queda, x => `<li>${linkP(x.p)} <span>${fmtInt(x.qb)} → ${fmtInt(x.qa)} un. (${x.pct.toFixed(0)}%)</span></li>`)}
       ${bloco('A crescer (+30% ou mais)', 'var(--positive)', subida, x => `<li>${linkP(x.p)} <span>${fmtInt(x.qb)} → ${fmtInt(x.qa)} un. (${x.pct === Infinity ? 'novo' : '+' + x.pct.toFixed(0) + '%'})</span></li>`)}
-      ${bloco('Parados há 14 dias úteis (estão numa máquina)', '#C7710A', parados, x => `<li>${linkP(x.p)} <span>${escapeHtml(machineLabel(x.m))} · ${x.stock} em stock</span></li>`)}
-      ${bloco('Em teste (layouts)', 'var(--ink)', testes, x => `<li>${linkP(x.produto)} <span>${escapeHtml(machineLabel(x.maquina))} · ${x.porSemana == null ? '—' : fmt1(x.porSemana) + '/semana'} · ${x.estado}</span></li>`)}
+      ${bloco('Parados há 14 dias úteis (estão numa máquina)', '#C7710A', parados, x => `<li>${linkP(x.p)} <span>${escapeHtml(machineLabel(x.m))}${maqTag(x.m)} · ${x.stock} em stock</span></li>`)}
+      ${bloco('Em teste (layouts)', 'var(--ink)', testes, x => `<li>${linkP(x.produto)} <span>${escapeHtml(machineLabel(x.maquina))}${maqTag(x.maquina)} · ${x.porSemana == null ? '—' : fmt1(x.porSemana) + '/semana'} · ${x.estado}</span></li>`)}
     </div><div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Comparação: últimos 28 dias contra os 28 anteriores (unidades). Toca num produto para ver o detalhe.</div>`;
   }
 
@@ -5827,7 +5834,7 @@
               return `
                 <tr>
                   <td>${l.produto}</td>
-                  <td>${pdvLabel(l.maquina)}</td>
+                  <td>${pdvLabel(l.maquina)}${maqTag(l.maquina)}</td>
                   <td class="num">${fmtInt(l.stock)}</td>
                   <td class="num">${fmtInt(l.capacidade)}</td>
                   <td class="num">${l.pct}%</td>
@@ -6321,13 +6328,13 @@
       const cor = !plano ? 'var(--muted)' : plano.estado === 'concluido' ? 'var(--positive)' : plano.estado === 'troca_feita' ? 'var(--accent-deep)' : 'var(--ink)';
       const txt = plano ? estadoPlanoTexto(plano) : (layoutsPropostos[m] ? 'Há uma proposta por rever' : 'Sem plano');
       return `<button type="button" class="layout-chip" data-m="${m}" style="text-align:left;background:${layoutEditor && layoutEditor.maquina === m ? '#FFF4E3' : 'var(--panel)'};border:1px solid var(--line);border-radius:6px;padding:8px 10px;cursor:pointer;font-family:inherit;min-width:190px;">
-        <div style="font-weight:600;font-size:13px;">${escapeHtml(machineLabel(m))}</div>
+        <div style="font-weight:600;font-size:13px;">${escapeHtml(machineLabel(m))}${maqTag(m)}</div>
         <div style="font-size:11.5px;color:${cor};">${escapeHtml(txt)}</div></button>`;
     }).join('');
     const tabTestes = testes.length ? `
       <div style="margin-top:12px;font-weight:600;font-size:13px;">Produtos em teste</div>
       <div class="table-wrap"><table><thead><tr><th>Máquina</th><th>Canal</th><th>Produto</th><th class="num">Vendas/semana</th><th class="num">Dias</th><th>Estado</th></tr></thead><tbody>
-      ${testes.map(t => `<tr><td>${escapeHtml(machineLabel(t.maquina))}</td><td>${t.canal}</td><td>${escapeHtml(t.produto)}</td><td class="num">${t.porSemana == null ? '—' : fmt1(t.porSemana)}</td><td class="num">${t.dias}</td>
+      ${testes.map(t => `<tr><td>${escapeHtml(machineLabel(t.maquina))}${maqTag(t.maquina)}</td><td>${t.canal}</td><td>${escapeHtml(t.produto)}</td><td class="num">${t.porSemana == null ? '—' : fmt1(t.porSemana)}</td><td class="num">${t.dias}</td>
         <td style="color:${t.estado === 'fraco: trocar' ? 'var(--negative)' : t.estado === 'aprovado' ? 'var(--positive)' : 'var(--muted)'};font-weight:600;">${t.estado}</td></tr>`).join('')}
       </tbody></table></div>
       <div style="font-size:11.5px;color:var(--muted);">Ao fim de 3 semanas: aprovado com 2 ou mais vendas por semana; abaixo disso, trocar por outro produto.</div>` : '';
@@ -6460,7 +6467,7 @@
     if (!selA || !selB || !wrap) return;
     if (!maquinas.length) { wrap.innerHTML = '<div class="state small">Sem máquinas de snacks.</div>'; return; }
     if (!selA.options.length) {
-      const opts = maquinas.map(m => `<option value="${m}">${escapeHtml(machineLabel(m))}</option>`).join('');
+      const opts = maquinas.map(m => `<option value="${m}">${escapeHtml(machineLabelTipo(m))}</option>`).join('');
       selA.innerHTML = opts; selB.innerHTML = opts;
       selA.value = maquinas.includes('017') ? '017' : maquinas[0];
       selB.value = maquinas.includes('018') ? '018' : (maquinas[1] || maquinas[0]);
@@ -6554,7 +6561,7 @@
       return;
     }
     const sel = document.getElementById('layoutMaquina');
-    sel.innerHTML = maquinasSnackLayout().map(m => `<option value="${m}">${escapeHtml(machineLabel(m))}</option>`).join('');
+    sel.innerHTML = maquinasSnackLayout().map(m => `<option value="${m}">${escapeHtml(machineLabelTipo(m))}</option>`).join('');
     sel.onchange = () => abrirEditorLayout(sel.value);
     document.getElementById('layoutVisitas').onchange = () => { if (layoutEditor) { layoutEditor.visitasSemana = Number(document.getElementById('layoutVisitas').value) || 2; layoutEditor.alterado = true; renderLayoutEditor(); } };
     document.getElementById('layoutSugerirBtn').onclick = () => abrirEditorLayout(sel.value, 'sugestao');
@@ -6592,7 +6599,7 @@
       <div style="display:flex;flex-wrap:wrap;gap:6px 16px;">${planos.map(p => {
         let guardado = null; try { guardado = JSON.parse(localStorage.getItem('repoUsarLayout') || 'null'); } catch {}
         const marcado = primeiraVez ? (p.estado === 'troca_feita' || (guardado ? guardado.includes(p.maquina) : false)) : marcadosAntes.has(p.maquina);
-        return `<label style="font-size:13px;display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" class="repo-usar-layout" value="${p.maquina}" ${marcado ? 'checked' : ''}/> ${escapeHtml(machineLabel(p.maquina))} <span style="font-size:11px;color:var(--muted);">(${p.estado === 'troca_feita' ? 'troca feita' : 'planeado'})</span></label>`;
+        return `<label style="font-size:13px;display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" class="repo-usar-layout" value="${p.maquina}" ${marcado ? 'checked' : ''}/> ${escapeHtml(machineLabel(p.maquina))}${maqTag(p.maquina)} <span style="font-size:11px;color:var(--muted);">(${p.estado === 'troca_feita' ? 'troca feita' : 'planeado'})</span></label>`;
       }).join('')}</div>` : ''}
       <label style="font-size:13px;display:flex;gap:6px;align-items:center;cursor:pointer;margin-top:6px;"><input type="checkbox" id="repoFrescosValidade" ${frescosMarcado ? 'checked' : ''}/> Frescos nas máquinas fora de validade (não contam como stock e saem no PDF para retirar)</label>`;
     wrap.dataset.pronto = '1';
@@ -6931,7 +6938,7 @@
       const corNivel = c.nivel === null ? 'var(--line)' : c.nivel < 0.25 ? 'var(--negative)' : c.nivel < 0.45 ? '#C7710A' : 'var(--ink)';
       const estado = c.on === true ? '<span class="maq-estado on">● Online</span>' : c.on === false ? '<span class="maq-estado off">● Offline</span>' : '<span class="maq-estado na">● —</span>';
       return `<div class="maq-card${c.on === false ? ' offline' : ''}" style="--c:${COR_TIPO_MAQ[c.tipo]}">
-        <div class="topo"><h3 title="${escapeHtml(pdvLabel(c.mat))}">${escapeHtml(pdvLabel(c.mat))}</h3>${estado}</div>
+        <div class="topo"><h3 title="${escapeHtml(pdvLabel(c.mat))}">${escapeHtml(pdvLabel(c.mat))}${maqTag(c.mat)}</h3>${estado}</div>
         <div class="sub">${escapeHtml(c.mat)} · ${c.tipo === 'snacks' ? 'Snacks' : 'Bebidas quentes'}</div>
         <dl>
           <div><dt>Receita hoje</dt><dd>${fmtEUR(c.v.receita)}</dd></div>
@@ -7580,7 +7587,7 @@
     const sel = document.getElementById('eqOMaquina');
     const maqs = [...Object.keys(MACHINES), ...Object.keys(MAQUINAS_OFFLINE)].filter(m => !MAQUINAS_EXCLUIDAS.has(m)).sort();
     sel.innerHTML = '<option value="">— nenhuma em especial —</option><option value="*armazem">📦 Armazém (preparação de caixas)</option><option value="*snacks">Todas as de snacks (uma tarefa cada)</option><option value="*cafe">Todas as de café (uma tarefa cada)</option><option value="*todas">Todas as máquinas (uma tarefa cada)</option>' +
-      maqs.map(m => `<option value="${m}">${escapeHtml(machineLabel(m))}</option>`).join('');
+      maqs.map(m => `<option value="${m}">${escapeHtml(machineLabelTipo(m))}</option>`).join('');
   }
   async function eqCriarOrdem() {
     const msg = document.getElementById('eqOMsg');
@@ -7629,7 +7636,7 @@
       const urgCor = o.urgencia === 'Urgente' ? 'var(--negative)' : o.urgencia === 'Alta' ? 'var(--accent-deep)' : 'var(--muted)';
       return `<tr>
         <td data-label="Tarefa"><b>${escapeHtml(o.titulo)}</b> <span style="font-size:11px;color:var(--muted);">${escapeHtml(o.tipo)}</span> <span style="font-size:11px;color:${urgCor};font-weight:600;">${escapeHtml(o.urgencia)}</span>${o.descricao ? `<div style="font-size:12px;color:var(--muted);white-space:pre-wrap;">${escapeHtml(o.descricao)}</div>` : ''}</td>
-        <td data-label="Máquina">${o.maquina ? escapeHtml(machineLabel(o.maquina)) : o.localId === 'armazem' ? '📦 Armazém' : '—'}</td>
+        <td data-label="Máquina">${o.maquina ? escapeHtml(machineLabel(o.maquina)) + maqTag(o.maquina) : o.localId === 'armazem' ? '📦 Armazém' : '—'}</td>
         <td data-label="Para">${o.atribuidaA ? escapeHtml(nomeDe(o.atribuidaA)) : 'Toda a equipa'}</td>
         <td data-label="Data" style="${atrasada ? 'color:var(--negative);font-weight:600;' : ''}">${o.recorrencia === 'visitas' ? (o.estado !== 'Feita' && (o.visitasDesde || 0) >= (o.intervalo || 1) ? '<b style="color:var(--accent-deep);">para fazer na próxima visita</b>' : '—') : o.data ? eqDia(o.data) + (atrasada ? ' (atrasada)' : '') : '—'}</td>
         <td data-label="Frequência">${escapeHtml(eqDescFrequencia(o))}</td>
@@ -7714,6 +7721,7 @@
       for (const v of validas) {
         const pm = v.porMaquina && Object.keys(v.porMaquina).length ? v.porMaquina : (v.maquinas && v.maquinas.length === 1 ? { [v.maquinas[0]]: v.duracaoMin } : {});
         for (const [m, min] of Object.entries(pm)) {
+          if (!/^\d{3}(-S)?$/.test(m)) continue; // ex.: QR do armazém
           const e = porMaq.get(m) || { maquina: m, local: v.localNome, mins: [] };
           e.mins.push(min); e.local = v.localNome; porMaq.set(m, e);
         }
@@ -7735,14 +7743,14 @@
           <td data-label="Última">${demoDataHora(e.ultima)}</td></tr>`).join('')}</tbody></table></div>
         ${porMaquinaLista.length ? `<h3 style="font-size:13.5px;margin:16px 0 6px;">Por máquina</h3>
         <div class="table-wrap cards-mobile"><table><thead><tr><th>Máquina</th><th>Local</th><th class="num">Vezes</th><th class="num">Média</th><th class="num">Mín.</th><th class="num">Máx.</th></tr></thead><tbody>${porMaquinaLista.map(e => `<tr>
-          <td data-label="Máquina"><b>${escapeHtml(e.maquina)}</b> <span style="font-size:11px;color:var(--muted);">${isSnackMachine(e.maquina) ? 'snacks' : 'café'}</span></td><td data-label="Local">${escapeHtml(e.local)}</td>
+          <td data-label="Máquina"><b>${escapeHtml(e.maquina)}</b>${maqTag(e.maquina)}</td><td data-label="Local">${escapeHtml(e.local)}</td>
           <td data-label="Vezes" class="num">${e.mins.length}</td><td data-label="Média" class="num"><b>${eqMin(e.media)}</b></td><td data-label="Mín." class="num">${eqMin(Math.min(...e.mins))}</td><td data-label="Máx." class="num">${eqMin(Math.max(...e.mins))}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <h3 style="font-size:13.5px;margin:16px 0 6px;">Por pessoa</h3>
         <div class="table-wrap cards-mobile"><table><thead><tr><th>Pessoa</th><th class="num">Visitas</th><th class="num">Média por local</th><th class="num">Tempo total</th></tr></thead><tbody>${porPessoa.map(e => `<tr>
           <td data-label="Pessoa">${escapeHtml(e.nome)}</td><td data-label="Visitas" class="num">${e.todas}</td><td data-label="Média" class="num">${eqMin(e.media)}</td><td data-label="Total" class="num">${eqMin(e.total)}</td></tr>`).join('')}</tbody></table></div>
         <h3 style="font-size:13.5px;margin:16px 0 6px;">Últimas visitas</h3>
         <div class="table-wrap cards-mobile" style="max-height:480px;overflow-y:auto;"><table><thead><tr><th>Dia</th><th>Pessoa</th><th>Local</th><th>Entrada</th><th>Saída</th><th class="num">Tempo</th><th></th></tr></thead><tbody>${visitas.slice(0, 100).map(v => `<tr style="${v.fim && (v.fecho === 'qr' || v.fecho === 'botao') ? '' : 'color:var(--muted);'}">
-          <td data-label="Dia">${eqDia(v.data)}</td><td data-label="Pessoa">${escapeHtml(v.nome)}</td><td data-label="Local">${escapeHtml(v.localNome)}${v.maquinas && v.maquinas.length ? ` <span style="font-size:11px;color:var(--muted);">${escapeHtml(v.maquinas.join(', '))}</span>` : ''}</td>
+          <td data-label="Dia">${eqDia(v.data)}</td><td data-label="Pessoa">${escapeHtml(v.nome)}</td><td data-label="Local">${escapeHtml(v.localNome)}${v.maquinas && v.maquinas.length ? ` <span style="font-size:11px;color:var(--muted);">${v.maquinas.map(m => escapeHtml(m) + maqTag(m)).join(' ')}</span>` : ''}</td>
           <td data-label="Entrada">${eqHora(v.inicio)}</td><td data-label="Saída">${v.fim ? eqHora(v.fim) : (v.fecho ? '—' : '<b style="color:var(--accent-deep);">em curso</b>')}${v.fecho && v.fecho !== 'qr' ? ` <span style="font-size:11px;">(${escapeHtml(EQ_FECHO[v.fecho] || v.fecho)})</span>` : ''}</td>
           <td data-label="Tempo" class="num">${eqMin(v.duracaoMin)}${v.porMaquina && Object.keys(v.porMaquina).length > 1 ? `<div style="font-size:11px;color:var(--muted);white-space:nowrap;">${Object.entries(v.porMaquina).map(([m, min]) => `${escapeHtml(m)} ${eqMin(min)}`).join(' · ')}</div>` : ''}</td>
           <td data-label=""><button type="button" class="eq-v-apagar" data-id="${escapeHtml(v.id)}" title="Apagar registo errado" style="${eqBtn}color:var(--negative);">×</button></td></tr>`).join('')}</tbody></table></div>`;
@@ -7829,7 +7837,7 @@
         <div class="table-wrap cards-mobile" style="max-height:420px;overflow-y:auto;"><table><thead><tr><th>Caixa do dia</th><th>Produto</th><th>Local / máquina</th><th class="num">Pôs</th><th class="num">Em falta</th><th>Quem</th></tr></thead><tbody>${faltas.map(f => `<tr>
           <td data-label="Caixa do dia">${eqDia(f.data)}${f.em ? ` <span style="font-size:11px;color:var(--muted);">reportado ${demoDataHora(f.em)}</span>` : ''}</td>
           <td data-label="Produto">${f.produto ? escapeHtml(f.produto) : `<i style="color:var(--muted);">nota:</i> ${escapeHtml(f.nota)}`}</td>
-          <td data-label="Local">${escapeHtml(f.local)}${f.maquina ? ` · ${escapeHtml(f.maquina)}` : ''}</td>
+          <td data-label="Local">${escapeHtml(f.local)}${f.maquina ? ` · ${escapeHtml(f.maquina)}${maqTag(f.maquina)}` : ''}</td>
           <td data-label="Pôs" class="num">${f.produto ? `${f.pus} de ${f.precisava}` : ''}</td>
           <td data-label="Em falta" class="num" style="color:var(--negative);font-weight:600;">${f.produto ? f.falta : ''}</td>
           <td data-label="Quem">${escapeHtml(f.por || '')}</td></tr>`).join('')}</tbody></table></div>`;
