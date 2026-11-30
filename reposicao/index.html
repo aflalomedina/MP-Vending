@@ -144,6 +144,7 @@
   <h3 id="folhaTit"></h3>
   <div class="sub" id="folhaSub" style="margin-bottom:10px;"></div>
   <div class="numero" id="folhaNumWrap" style="display:none;"><button type="button" id="folhaMenos">−</button><input type="number" id="folhaNum" inputmode="numeric" min="0" /><button type="button" id="folhaMais">+</button></div>
+  <div id="folhaDica" style="display:none;text-align:center;font-weight:700;margin-top:8px;"></div>
   <textarea id="folhaNota" rows="3" placeholder="Nota (opcional)"></textarea>
   <button class="btn" id="folhaExtra" style="display:none;width:100%;margin-top:8px;"></button>
   <div class="botoes">
@@ -186,17 +187,32 @@
   let folhaAcao = null;
   function pedirNota(titulo, sub, textoOk, acao) {
     $('folhaTit').textContent = titulo; $('folhaSub').textContent = sub || ''; $('folhaOk').textContent = textoOk || 'Confirmar';
-    $('folhaNota').value = ''; $('folhaNota').style.display = ''; $('folhaNumWrap').style.display = 'none'; $('folhaExtra').style.display = 'none';
+    $('folhaNota').value = ''; $('folhaNota').style.display = ''; $('folhaNumWrap').style.display = 'none'; $('folhaExtra').style.display = 'none'; $('folhaDica').style.display = 'none';
     folhaAcao = acao; $('folha').classList.add('on');
   }
-  // pede um número (ex.: quantas unidades foram para a cesta); extra = { texto, acao } para um 2º botão
+  // aviso curto no fundo do ecrã a confirmar que ficou gravado
+  function avisoRapido(texto) {
+    let t = document.getElementById('avisoRapido');
+    if (!t) {
+      t = document.createElement('div'); t.id = 'avisoRapido';
+      t.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:#1B1F27;color:#fff;padding:13px 15px;border-radius:8px;font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);transition:opacity .3s;';
+      document.body.appendChild(t);
+    }
+    t.textContent = texto; t.style.opacity = '1'; t.style.display = 'block';
+    clearTimeout(t._fim); t._fim = setTimeout(() => { t.style.opacity = '0'; setTimeout(() => { t.style.display = 'none'; }, 300); }, 3500);
+  }
+  // pede um número (ex.: quantas unidades foram para a cesta); extra = { texto, acao, dica } para um 2º botão e uma dica viva
   function pedirNumero(titulo, sub, valor, max, textoOk, acao, extra) {
     pedirNota(titulo, sub, textoOk, async () => acao(Math.max(0, Math.min(max, Math.round(Number($('folhaNum').value) || 0)))));
     $('folhaNota').style.display = 'none'; $('folhaNumWrap').style.display = '';
     $('folhaNum').value = valor; $('folhaNum').max = max;
-    $('folhaMenos').onclick = () => { $('folhaNum').value = Math.max(0, (Number($('folhaNum').value) || 0) - 1); };
-    $('folhaMais').onclick = () => { $('folhaNum').value = Math.min(max, (Number($('folhaNum').value) || 0) + 1); };
-    if (extra) {
+    const dica = (extra && extra.dica) || null;
+    const atualizarDica = () => { if (dica) $('folhaDica').innerHTML = dica(Math.max(0, Math.min(max, Math.round(Number($('folhaNum').value) || 0)))); };
+    $('folhaDica').style.display = dica ? '' : 'none'; atualizarDica();
+    $('folhaNum').oninput = atualizarDica;
+    $('folhaMenos').onclick = () => { $('folhaNum').value = Math.max(0, (Number($('folhaNum').value) || 0) - 1); atualizarDica(); };
+    $('folhaMais').onclick = () => { $('folhaNum').value = Math.min(max, (Number($('folhaNum').value) || 0) + 1); atualizarDica(); };
+    if (extra && extra.texto) {
       $('folhaExtra').style.display = ''; $('folhaExtra').textContent = extra.texto;
       $('folhaExtra').onclick = async () => { try { await extra.acao(); $('folha').classList.remove('on'); folhaAcao = null; } catch (err) { alert(err.message); } };
     }
@@ -556,10 +572,16 @@
     const c = pl.caixas[localId] || {};
     const atual = c.emFalta && c.emFalta[chave];
     const url = `caixa?plano=${encodeURIComponent(pl.id)}&local=${encodeURIComponent(localId)}`;
-    pedirNumero(`Em falta: ${it.produto}`, `Eram ${it.aLevar}. Quantas conseguiste pôr na cesta? (0 = não havia nenhum)`, atual ? atual.pus : 0, it.aLevar, 'Reportar falta', async (pus) => {
+    pedirNumero(`Em falta: ${it.produto}`, `Eram ${it.aLevar}. Quantas conseguiste PÔR na cesta? (0 = não havia nenhum)`, atual ? atual.pus : 0, it.aLevar, 'Reportar falta', async (pus) => {
+      // escrever o total não é uma falta: provavelmente escreveu quantas FALTAVAM — não deixa gravar sem querer
+      if (pus >= it.aLevar) throw new Error(`Escreveste ${pus}, que é tudo o que era preciso — assim não fica registada nenhuma falta.\n\nO número é quantas conseguiste PÔR (ex.: se não havia nenhuma, escreve 0).`);
       const r = await enviar(url, 'PUT', { item: chave, falta: pus });
       pl.caixas = r.caixas; renderTudo();
-    }, atual ? { texto: 'Afinal havia tudo (tirar a falta)', acao: async () => { const r = await enviar(url, 'PUT', { item: chave, feito: true }); pl.caixas = r.caixas; renderTudo(); } } : null);
+      avisoRapido(`⚠️ Falta registada: ${it.produto} — faltam ${it.aLevar - pus}. Já aparece no admin.`);
+    }, {
+      dica: (pus) => pus >= it.aLevar ? '<span style="color:var(--negative);">Isto não é falta (puseste tudo)</span>' : `→ ficam a faltar <span style="color:var(--negative);">${it.aLevar - pus}</span>`,
+      ...(atual ? { texto: 'Afinal havia tudo (tirar a falta)', acao: async () => { const r = await enviar(url, 'PUT', { item: chave, feito: true }); pl.caixas = r.caixas; renderTudo(); } } : {}),
+    });
   }
 
   // ---------- tarefas ----------
@@ -660,11 +682,24 @@
     el.querySelectorAll('tr[data-item]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('[data-falta]')) marcarItem(tr); });
     el.querySelectorAll('[data-falta]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); abrirFalta(b.dataset.falta); });
     el.querySelectorAll('[data-conta]').forEach((d) => { const [plId, loc] = d.dataset.conta.split('|'); const pl = dia.planos.find((x) => x.id === plId); const p = pl && pl.paragens.find((x) => x.localId === loc); if (p) atualizarContagemCaixa(pl, p); });
-    el.querySelectorAll('[data-faltas]').forEach((inp) => inp.addEventListener('change', async () => {
-      const [plano, local] = inp.dataset.faltas.split('|');
-      try { await enviar(`caixa?plano=${encodeURIComponent(plano)}&local=${encodeURIComponent(local)}`, 'PUT', { faltas: inp.value }); inp.style.borderColor = 'var(--positive)'; }
-      catch (err) { mostrarErro(err); }
-    }));
+    el.querySelectorAll('[data-faltas]').forEach((inp) => {
+      let temporizador = null, ultimoGuardado = inp.value;
+      const guardar = async () => {
+        clearTimeout(temporizador);
+        if (inp.value === ultimoGuardado) return;
+        const valor = inp.value;
+        const [plano, local] = inp.dataset.faltas.split('|');
+        try {
+          await enviar(`caixa?plano=${encodeURIComponent(plano)}&local=${encodeURIComponent(local)}`, 'PUT', { faltas: valor });
+          ultimoGuardado = valor; inp.style.borderColor = 'var(--positive)';
+          if (valor.trim()) avisoRapido('✓ Nota da caixa guardada');
+        } catch (err) { mostrarErro(err); }
+      };
+      inp.addEventListener('input', () => { inp.style.borderColor = ''; clearTimeout(temporizador); temporizador = setTimeout(guardar, 1500); });
+      inp.addEventListener('change', guardar);
+      inp.addEventListener('blur', guardar);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
+    });
   }
 
   // ---------- arranque ----------
