@@ -422,10 +422,11 @@
     if (!r || !r.visita) { el.innerHTML = ''; return; }
     const v = r.visita;
     if (v.localId === 'armazem') {
-      // armazém: só a entrada/saída (o tempo a preparar as caixas)
+      // armazém: só a entrada/saída. O que se lá faz depende de quem é: caixas (preparador) ou carga/descarga (repositor)
+      const atividade = eu && eu.perfil === 'preparador' ? 'Preparação de caixas' : eu && eu.perfil === 'repositor' ? 'Carga / descarga de material' : 'Armazém';
       el.innerHTML = r.acao === 'saida'
-        ? `<div class="cartao resultado saida"><div class="sub">Saída do armazém às ${hhmm(v.fim)}</div><div class="grande">Caixas · ${fmtMin(v.duracaoMin)}</div><div class="sub">Entrada às ${hhmm(v.inicio)}.</div><div class="botoes"><button class="btn" id="resFechar">OK</button></div></div>`
-        : `<div class="cartao resultado entrada"><div class="sub">${r.repetido ? 'Já estás no armazém' : 'Entrada no armazém às ' + hhmm(v.inicio)}</div><div class="grande">Preparação de caixas</div>
+        ? `<div class="cartao resultado saida"><div class="sub">Saída do armazém às ${hhmm(v.fim)}</div><div class="grande">${atividade} · ${fmtMin(v.duracaoMin)}</div><div class="sub">Entrada às ${hhmm(v.inicio)}.</div><div class="botoes"><button class="btn" id="resFechar">OK</button></div></div>`
+        : `<div class="cartao resultado entrada"><div class="sub">${r.repetido ? 'Já estás no armazém' : 'Entrada no armazém às ' + hhmm(v.inicio)}</div><div class="grande">${atividade}</div>
            <div class="sub">Quando acabares, lê outra vez o QR do armazém (ou carrega em <b>Terminar</b>).</div>
            ${(() => { const os = (r.ordens || []).filter((o) => o.devida); return `<div class="maqtit">Tarefas do armazém (${os.length})</div>` + (os.length ? os.map((o) => htmlOrdem(o)).join('') : '<div class="sub" style="padding:6px 0;">Nenhuma tarefa pendente. 👌</div>'); })()}
            <div class="botoes"><button class="btn escuro" id="resSair">Terminar</button><button class="btn" id="resFechar">Fechar</button></div></div>`;
