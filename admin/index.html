@@ -553,7 +553,7 @@
     .tickets-alerta { padding: 10px 12px; }
     .tk-lista { grid-template-columns: 1fr; }
   }
-  .maq-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; font-weight: 600; line-height: 16px; vertical-align: 1px; white-space: nowrap; letter-spacing: .01em; }
+  .maq-tag { align-self: center; height: auto; flex: none; display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; font-weight: 600; line-height: 16px; vertical-align: 1px; white-space: nowrap; letter-spacing: .01em; }
   .maq-cafe { background: #F1E4D6; color: #7A4A1E; }
   .maq-snacks { background: #FFEBCC; color: #9A5200; }
 </style>
@@ -1495,6 +1495,15 @@
         <span style="flex:1;"></span>
         <label style="font-size:13px;color:var(--muted);">Mostrar:
           <select id="eqOFiltro" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;"><option value="pendentes">Pendentes</option><option value="feitas">Feitas</option><option value="todas">Todas</option></select></label>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
+        <select id="eqOFiltroData" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;" aria-label="Data">
+          <option value="">Qualquer data</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option>
+          <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="dia">Escolher dia…</option>
+        </select>
+        <input type="date" id="eqOFiltroDia" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;display:none;" aria-label="Dia" />
+        <select id="eqOFiltroMaq" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;max-width:100%;" aria-label="Máquina"><option value="">Todas as máquinas</option></select>
+        <span id="eqOContagem" style="font-size:12px;color:var(--muted);"></span>
       </div>
       <div class="table-wrap cards-mobile" id="eqOrdensWrap" style="margin-top:12px;"><div class="state small">a carregar…</div></div>
     </div>
@@ -7628,9 +7637,34 @@
     const hoje = eqHoje();
     const nomeDe = (u) => (eqUsers.find(x => x.utilizador === u) || {}).nome || u;
     const URG = ['Urgente', 'Alta', 'Média', 'Baixa'];
+    // filtros de data e máquina: tarefas feitas contam pelo dia em que foram feitas; as outras pelo dia marcado
+    const fData = document.getElementById('eqOFiltroData').value;
+    const fDia = document.getElementById('eqOFiltroDia');
+    fDia.style.display = fData === 'dia' ? '' : 'none';
+    const fMaqSel = document.getElementById('eqOFiltroMaq');
+    const fMaq = fMaqSel.value;
+    const maqsUsadas = [...new Set(eqOrdens.map(o => o.maquina).filter(Boolean))].sort();
+    fMaqSel.innerHTML = '<option value="">Todas as máquinas</option>' + (eqOrdens.some(o => o.localId === 'armazem') ? '<option value="*armazem">📦 Armazém</option>' : '') +
+      (eqOrdens.some(o => !o.maquina && o.localId !== 'armazem') ? '<option value="*nenhuma">Sem máquina</option>' : '') +
+      maqsUsadas.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(machineLabelTipo(m))}</option>`).join('');
+    fMaqSel.value = [...fMaqSel.options].some(op => op.value === fMaq) ? fMaq : '';
+    const diaLisboa = (iso) => iso ? new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' }) : '';
+    const menosDias = (n) => { const d = new Date(hoje + 'T12:00:00'); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+    const passaData = (o) => {
+      if (!fData) return true;
+      const d = o.estado === 'Feita' ? diaLisboa(o.feitaEm) : (o.data || '');
+      if (!d) return false;
+      if (fData === 'hoje') return d === hoje;
+      if (fData === 'ontem') return d === menosDias(1);
+      if (fData === 'dia') return !fDia.value || d === fDia.value;
+      return d >= menosDias(Number(fData) - 1) && d <= hoje;
+    };
+    const passaMaq = (o) => !fMaqSel.value || (fMaqSel.value === '*armazem' ? o.localId === 'armazem' : fMaqSel.value === '*nenhuma' ? !o.maquina && o.localId !== 'armazem' : o.maquina === fMaqSel.value);
     const lista = eqOrdens.filter(o => filtro === 'todas' || (filtro === 'feitas' ? o.estado === 'Feita' : o.estado !== 'Feita'))
+      .filter(o => passaData(o) && passaMaq(o))
       .sort((a, b) => (filtro === 'feitas' ? String(b.feitaEm).localeCompare(String(a.feitaEm)) : (String(a.data || '9').localeCompare(String(b.data || '9')) || URG.indexOf(a.urgencia) - URG.indexOf(b.urgencia))));
-    if (!lista.length) { wrap.innerHTML = '<div class="state small">Nada para mostrar.</div>'; return; }
+    document.getElementById('eqOContagem').textContent = (fData || fMaqSel.value) ? `${lista.length} ${lista.length === 1 ? 'tarefa' : 'tarefas'}` : '';
+    if (!lista.length) { wrap.innerHTML = '<div class="state small">Nada para mostrar com estes filtros.</div>'; return; }
     wrap.innerHTML = `<table><thead><tr><th>Tarefa</th><th>Máquina</th><th>Para</th><th>Data</th><th>Frequência</th><th>Estado</th><th></th></tr></thead><tbody>${lista.map(o => {
       const atrasada = o.estado !== 'Feita' && o.recorrencia !== 'visitas' && o.data && o.data < hoje;
       const urgCor = o.urgencia === 'Urgente' ? 'var(--negative)' : o.urgencia === 'Alta' ? 'var(--accent-deep)' : 'var(--muted)';
@@ -7881,6 +7915,9 @@
     const rep = document.getElementById('eqORepetir');
     rep.onchange = () => { document.getElementById('eqOIntervaloWrap').style.display = rep.value === 'nenhuma' ? 'none' : ''; };
     document.getElementById('eqOFiltro').onchange = eqRenderOrdens;
+    document.getElementById('eqOFiltroData').onchange = eqRenderOrdens;
+    document.getElementById('eqOFiltroDia').onchange = eqRenderOrdens;
+    document.getElementById('eqOFiltroMaq').onchange = eqRenderOrdens;
     document.getElementById('eqTemposPeriodo').onchange = eqCarregarTempos;
     document.getElementById('eqFaltasPeriodo').onchange = eqCarregarFaltas;
   }
