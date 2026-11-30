@@ -229,7 +229,39 @@ async function handleLogin(request, env) {
 }
 
 // ===== Visitas (tempo em cada local) =====
+// ===== Tempo por máquina dentro da visita ao local =====
+// Num local com várias máquinas (ex.: café + snacks) a visita é UMA (tempo total no local) e cada
+// máquina tem o seu segmento: começa ao ler o QR dela, termina ao lê-lo outra vez (ou "Terminar máquina").
+const SNACK_EXTRA = new Set(["013", "014", "016", "017", "018"]);
+export const tipoMaquina = (m) => (String(m).endsWith("-S") || SNACK_EXTRA.has(m)) ? "snacks" : "café";
+const minEntre = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
+function segmentoAberto(v) { return (v.segmentos || []).find((x) => !x.fim) || null; }
+function fecharSegmento(v, quando) {
+  const sg = segmentoAberto(v);
+  if (!sg) return null;
+  sg.fim = quando; sg.min = minEntre(sg.inicio, quando);
+  return sg;
+}
+function abrirSegmento(v, maquina, quando) {
+  v.segmentos = v.segmentos || [];
+  v.segmentos.push({ maquina, inicio: quando, fim: null, min: null });
+  if (!v.maquinas.includes(maquina)) v.maquinas.push(maquina);
+}
+function porMaquina(v) {
+  const r = {};
+  for (const sg of v.segmentos || []) if (sg.fim) r[sg.maquina] = (r[sg.maquina] || 0) + sg.min;
+  return r;
+}
+const textoMaquinas = (v) => {
+  const pm = Object.entries(v.porMaquina || porMaquina(v));
+  return pm.length > 1 ? ": " + pm.map(([m, min]) => `${m} ${tipoMaquina(m)} ${min} min`).join(" · ") : "";
+};
+const faltamNoLocal = (local, v) => (local.maquinas || []).filter((m) => !v.maquinas.includes(m));
+
 async function fecharVisita(env, v, fecho, fim) {
+  if (fim) fecharSegmento(v, fim);
+  else { const sg = segmentoAberto(v); if (sg) sg.fim = sg.inicio, sg.min = null; }
+  v.porMaquina = porMaquina(v);
   v.fim = fim;
   v.fecho = fecho;
   v.duracaoMin = fim ? Math.max(0, Math.round((new Date(fim) - new Date(v.inicio)) / 60000)) : null;
@@ -258,8 +290,17 @@ async function registarVisita(request, env, s, p) {
   if (p.acao === "sair") {
     if (!aberta) return { acao: "nada" };
     const v = await fecharVisita(env, aberta, "botao", agora.toISOString());
-    await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "saida", localId: v.localId, texto: `saiu de ${v.localNome} (${v.duracaoMin} min)` });
+    await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "saida", localId: v.localId, texto: `saiu de ${v.localNome} (${v.duracaoMin} min${textoMaquinas(v)})` });
     return { acao: "saida", visita: v };
+  }
+  // terminar só a máquina atual (fica no local e pode começar a seguinte)
+  if (p.acao === "maquina-fim") {
+    if (!aberta) return { acao: "nada" };
+    const sg = fecharSegmento(aberta, agora.toISOString());
+    await env.HISTORY_KV.put(`eq:visita:${aberta.id}`, JSON.stringify(aberta), { expirationTtl: VISITA_TTL_S });
+    if (sg) await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "maquina", localId: aberta.localId, texto: `terminou a máquina ${sg.maquina} (${tipoMaquina(sg.maquina)}) em ${aberta.localNome} (${sg.min} min)` });
+    const localA = locais.porId[aberta.localId] || { maquinas: [] };
+    return { acao: "maquina-fim", visita: aberta, segmento: sg, faltam: faltamNoLocal(localA, aberta) };
   }
   const maquina = String(p.maquina || "").toUpperCase();
   let local = null;
@@ -269,16 +310,31 @@ async function registarVisita(request, env, s, p) {
   if (!local) return { erro: "Máquina ou local desconhecido." };
 
   if (aberta && aberta.localId === local.id) {
-    const novaMaquina = maquina && !aberta.maquinas.includes(maquina);
-    if (novaMaquina) {
-      aberta.maquinas.push(maquina);
+    const sgAtual = segmentoAberto(aberta);
+    // outra máquina do mesmo local (QR dela ou "Começar a 010"): termina a atual e começa essa
+    if (maquina && (!aberta.maquinas.includes(maquina) || (p.acao === "maquina-inicio" && !(sgAtual && sgAtual.maquina === maquina)))) {
+      if (!aberta.segmentos && aberta.maquinas.length) aberta.segmentos = [{ maquina: aberta.maquinas[0], inicio: aberta.inicio, fim: null, min: null }]; // visitas abertas antes desta versão
+      const terminou = fecharSegmento(aberta, agora.toISOString());
+      abrirSegmento(aberta, maquina, agora.toISOString());
       await env.HISTORY_KV.put(`eq:visita:${aberta.id}`, JSON.stringify(aberta), { expirationTtl: VISITA_TTL_S });
-      return { acao: "entrada", visita: aberta, local, juntou: maquina, ordens: await ordensDoLocal(env, s, local.id) };
+      if (terminou) await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "maquina", localId: local.id, texto: `terminou a máquina ${terminou.maquina} (${tipoMaquina(terminou.maquina)}) em ${local.nome} (${terminou.min} min) e passou à ${maquina}` });
+      else await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "maquina", localId: local.id, texto: `começou a máquina ${maquina} (${tipoMaquina(maquina)}) em ${local.nome}` });
+      return { acao: "entrada", visita: aberta, local, juntou: maquina, terminou, ordens: await ordensDoLocal(env, s, local.id) };
     }
     // a mesma leitura repetida no primeiro minuto (página recarregada) não fecha a visita
-    if (agora - new Date(aberta.inicio) < 60000 || !maquina && p.localId) return { acao: "entrada", visita: aberta, local, repetido: true, ordens: await ordensDoLocal(env, s, local.id) };
+    if (agora - new Date(sgAtual ? sgAtual.inicio : aberta.inicio) < 60000 || !maquina && p.localId) return { acao: "entrada", visita: aberta, local, repetido: true, ordens: await ordensDoLocal(env, s, local.id) };
+    // voltou a ler o QR da máquina em curso: termina essa máquina; se ainda faltam outras neste local, fica no local
+    if (sgAtual && sgAtual.maquina === maquina) {
+      const faltam = faltamNoLocal(local, aberta);
+      if (faltam.length) {
+        const sg = fecharSegmento(aberta, agora.toISOString());
+        await env.HISTORY_KV.put(`eq:visita:${aberta.id}`, JSON.stringify(aberta), { expirationTtl: VISITA_TTL_S });
+        await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "maquina", localId: local.id, texto: `terminou a máquina ${sg.maquina} (${tipoMaquina(sg.maquina)}) em ${local.nome} (${sg.min} min)` });
+        return { acao: "maquina-fim", visita: aberta, local, segmento: sg, faltam };
+      }
+    }
     const v = await fecharVisita(env, aberta, "qr", agora.toISOString());
-    await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "saida", localId: v.localId, texto: `saiu de ${v.localNome} (${v.duracaoMin} min)` });
+    await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "saida", localId: v.localId, texto: `saiu de ${v.localNome} (${v.duracaoMin} min${textoMaquinas(v)})` });
     return { acao: "saida", visita: v, local };
   }
   let anterior = null;
@@ -292,6 +348,7 @@ async function registarVisita(request, env, s, p) {
     data, utilizador: s.utilizador, nome: s.nome,
     localId: local.id, localNome: local.nome,
     maquinas: maquina ? [maquina] : [],
+    segmentos: maquina ? [{ maquina, inicio: agora.toISOString(), fim: null, min: null }] : [],
     inicio: agora.toISOString(), fim: null, fecho: null, duracaoMin: null,
     origem: maquina ? "qr" : "botao",
   };

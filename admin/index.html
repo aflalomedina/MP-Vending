@@ -7689,7 +7689,36 @@
         }
         return [...g.values()].map(e => ({ ...e, media: e.mins.length ? e.mins.reduce((s, x) => s + x, 0) / e.mins.length : null, total: e.mins.reduce((s, x) => s + x, 0) }));
       };
-      const porLocal = agrupar('localId', 'localNome').sort((a, b) => (b.media || 0) - (a.media || 0));
+      // estadia no local: visitas seguidas da mesma pessoa ao mesmo local com ≤ 30 min de intervalo contam como uma
+      // (ex.: terminou os snacks, saiu e voltou a entrar para o café). Tempo = da 1.ª entrada à última saída.
+      const estadias = [];
+      for (const v of validas.slice().sort((a, b) => a.inicio.localeCompare(b.inicio))) {
+        const ult = estadias.length && estadias.findLast(e => e.utilizador === v.utilizador);
+        if (ult && ult.localId === v.localId && ult.data === v.data && (new Date(v.inicio) - new Date(ult.fim)) <= 30 * 60000) {
+          ult.fim = v.fim; ult.duracaoMin = Math.round((new Date(ult.fim) - new Date(ult.inicio)) / 60000); ult.partes++;
+        } else estadias.push({ ...v, partes: 1 });
+      }
+      const porLocal = (() => {
+        const g = new Map();
+        for (const v of visitas) {
+          const e = g.get(v.localId) || { nome: v.localNome, todas: 0, mins: [], ultima: null, semSaida: 0 };
+          if (!e.ultima || v.inicio > e.ultima) e.ultima = v.inicio;
+          if (!(v.fim && (v.fecho === 'qr' || v.fecho === 'botao')) && (v.fim || v.fecho)) e.semSaida++;
+          g.set(v.localId, e);
+        }
+        for (const v of estadias) { const e = g.get(v.localId); e.todas++; e.mins.push(v.duracaoMin); }
+        return [...g.values()].map(e => ({ ...e, media: e.mins.length ? e.mins.reduce((s, x) => s + x, 0) / e.mins.length : null }));
+      })().sort((a, b) => (b.media || 0) - (a.media || 0));
+      // por máquina: segmentos de cada máquina (visitas novas) ou a visita inteira quando só tinha uma máquina
+      const porMaq = new Map();
+      for (const v of validas) {
+        const pm = v.porMaquina && Object.keys(v.porMaquina).length ? v.porMaquina : (v.maquinas && v.maquinas.length === 1 ? { [v.maquinas[0]]: v.duracaoMin } : {});
+        for (const [m, min] of Object.entries(pm)) {
+          const e = porMaq.get(m) || { maquina: m, local: v.localNome, mins: [] };
+          e.mins.push(min); e.local = v.localNome; porMaq.set(m, e);
+        }
+      }
+      const porMaquinaLista = [...porMaq.values()].map(e => ({ ...e, media: e.mins.reduce((s, x) => s + x, 0) / e.mins.length })).sort((a, b) => a.local.localeCompare(b.local) || a.maquina.localeCompare(b.maquina));
       const porPessoa = agrupar('utilizador', 'nome').sort((a, b) => b.todas - a.todas);
       const mediaGeral = validas.length ? validas.reduce((s, v) => s + v.duracaoMin, 0) / validas.length : null;
       wrap.innerHTML = `
@@ -7699,11 +7728,15 @@
           <div class="kpi"><div class="value">${eqMin(validas.reduce((s, v) => s + v.duracaoMin, 0))}</div><div class="label">Tempo total nos locais</div></div>
           <div class="kpi"><div class="value">${visitas.filter(v => v.fecho && !(v.fim && (v.fecho === 'qr' || v.fecho === 'botao'))).length}</div><div class="label">Sem saída lida (fora das médias)</div></div>
         </div>
-        <h3 style="font-size:13.5px;margin:4px 0 6px;">Por local</h3>
+        <h3 style="font-size:13.5px;margin:4px 0 6px;">Por local <span style="font-weight:400;color:var(--muted);font-size:12px;">(tempo total no local, todas as máquinas)</span></h3>
         <div class="table-wrap cards-mobile"><table><thead><tr><th>Local</th><th class="num">Visitas</th><th class="num">Média</th><th class="num">Mín.</th><th class="num">Máx.</th><th>Última</th></tr></thead><tbody>${porLocal.map(e => `<tr>
           <td data-label="Local">${escapeHtml(e.nome)}</td><td data-label="Visitas" class="num">${e.todas}${e.semSaida ? ` <span style="font-size:11px;color:var(--muted);">(${e.semSaida} sem saída)</span>` : ''}</td>
           <td data-label="Média" class="num"><b>${eqMin(e.media)}</b></td><td data-label="Mín." class="num">${e.mins.length ? eqMin(Math.min(...e.mins)) : '—'}</td><td data-label="Máx." class="num">${e.mins.length ? eqMin(Math.max(...e.mins)) : '—'}</td>
           <td data-label="Última">${demoDataHora(e.ultima)}</td></tr>`).join('')}</tbody></table></div>
+        ${porMaquinaLista.length ? `<h3 style="font-size:13.5px;margin:16px 0 6px;">Por máquina</h3>
+        <div class="table-wrap cards-mobile"><table><thead><tr><th>Máquina</th><th>Local</th><th class="num">Vezes</th><th class="num">Média</th><th class="num">Mín.</th><th class="num">Máx.</th></tr></thead><tbody>${porMaquinaLista.map(e => `<tr>
+          <td data-label="Máquina"><b>${escapeHtml(e.maquina)}</b> <span style="font-size:11px;color:var(--muted);">${isSnackMachine(e.maquina) ? 'snacks' : 'café'}</span></td><td data-label="Local">${escapeHtml(e.local)}</td>
+          <td data-label="Vezes" class="num">${e.mins.length}</td><td data-label="Média" class="num"><b>${eqMin(e.media)}</b></td><td data-label="Mín." class="num">${eqMin(Math.min(...e.mins))}</td><td data-label="Máx." class="num">${eqMin(Math.max(...e.mins))}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <h3 style="font-size:13.5px;margin:16px 0 6px;">Por pessoa</h3>
         <div class="table-wrap cards-mobile"><table><thead><tr><th>Pessoa</th><th class="num">Visitas</th><th class="num">Média por local</th><th class="num">Tempo total</th></tr></thead><tbody>${porPessoa.map(e => `<tr>
           <td data-label="Pessoa">${escapeHtml(e.nome)}</td><td data-label="Visitas" class="num">${e.todas}</td><td data-label="Média" class="num">${eqMin(e.media)}</td><td data-label="Total" class="num">${eqMin(e.total)}</td></tr>`).join('')}</tbody></table></div>
@@ -7711,7 +7744,7 @@
         <div class="table-wrap cards-mobile" style="max-height:480px;overflow-y:auto;"><table><thead><tr><th>Dia</th><th>Pessoa</th><th>Local</th><th>Entrada</th><th>Saída</th><th class="num">Tempo</th><th></th></tr></thead><tbody>${visitas.slice(0, 100).map(v => `<tr style="${v.fim && (v.fecho === 'qr' || v.fecho === 'botao') ? '' : 'color:var(--muted);'}">
           <td data-label="Dia">${eqDia(v.data)}</td><td data-label="Pessoa">${escapeHtml(v.nome)}</td><td data-label="Local">${escapeHtml(v.localNome)}${v.maquinas && v.maquinas.length ? ` <span style="font-size:11px;color:var(--muted);">${escapeHtml(v.maquinas.join(', '))}</span>` : ''}</td>
           <td data-label="Entrada">${eqHora(v.inicio)}</td><td data-label="Saída">${v.fim ? eqHora(v.fim) : (v.fecho ? '—' : '<b style="color:var(--accent-deep);">em curso</b>')}${v.fecho && v.fecho !== 'qr' ? ` <span style="font-size:11px;">(${escapeHtml(EQ_FECHO[v.fecho] || v.fecho)})</span>` : ''}</td>
-          <td data-label="Tempo" class="num">${eqMin(v.duracaoMin)}</td>
+          <td data-label="Tempo" class="num">${eqMin(v.duracaoMin)}${v.porMaquina && Object.keys(v.porMaquina).length > 1 ? `<div style="font-size:11px;color:var(--muted);white-space:nowrap;">${Object.entries(v.porMaquina).map(([m, min]) => `${escapeHtml(m)} ${eqMin(min)}`).join(' · ')}</div>` : ''}</td>
           <td data-label=""><button type="button" class="eq-v-apagar" data-id="${escapeHtml(v.id)}" title="Apagar registo errado" style="${eqBtn}color:var(--negative);">×</button></td></tr>`).join('')}</tbody></table></div>`;
       wrap.querySelectorAll('.eq-v-apagar').forEach(b => b.onclick = async () => {
         if (!confirm('Apagar este registo de visita?')) return;
