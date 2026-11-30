@@ -167,11 +167,16 @@ async function carregarLocais(request, env) {
     if (r.ok) dados = await r.json();
   } catch {}
   const porId = {}, porMaquina = {};
-  for (const l of (dados && dados.locais) || []) {
-    const local = { id: l.id, nome: l.nome, morada: l.morada || "", lat: l.lat, lon: l.lon, maquinas: l.maquinas || [] };
+  const lista = (dados && dados.locais) || [];
+  // coordenadas guardadas pelo admin ao calcular rotas (geo:<local>) — servem para a "Rota atualizada" da reposição
+  const geos = await Promise.all(lista.map((l) => Number.isFinite(l.lat) ? null : env.HISTORY_KV.get(`geo:${l.id}`).catch(() => null)));
+  lista.forEach((l, i) => {
+    let lat = l.lat, lon = l.lon;
+    if (!Number.isFinite(lat) && geos[i]) { try { const g = JSON.parse(geos[i]); if (Number.isFinite(g.lat) && Number.isFinite(g.lon)) { lat = g.lat; lon = g.lon; } } catch {} }
+    const local = { id: l.id, nome: l.nome, morada: l.morada || "", lat: Number.isFinite(lat) ? lat : null, lon: Number.isFinite(lon) ? lon : null, maquinas: l.maquinas || [] };
     porId[l.id] = local;
     for (const m of local.maquinas) porMaquina[m] = local;
-  }
+  });
   locaisCache = { porId, porMaquina };
   locaisEm = Date.now();
   return locaisCache;

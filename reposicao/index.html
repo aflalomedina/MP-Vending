@@ -282,6 +282,102 @@
   const ordensDoLocal = (id) => dia.ordens.filter((o) => o.localId === id);
   const linkNavegar = (p) => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.lat ? p.lat + ',' + p.lon : (p.morada || p.nome));
 
+  // ---------- rota atualizada (o que falta do plano + tarefas de hoje com local) ----------
+  const coordsDe = (x) => (x && Number.isFinite(x.lat) && Number.isFinite(x.lon) && x.lat) ? { lat: x.lat, lon: x.lon } : null;
+  const destinoMaps = (pt) => pt.coords ? pt.coords.lat + ',' + pt.coords.lon : (pt.morada || pt.nome);
+  function distKm(a, b) {
+    const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(h));
+  }
+  function pontosRota() {
+    const restantes = [], extras = [], vistos = new Set();
+    for (const pl of dia.planos) for (const p of pl.paragens) {
+      if (vistos.has(p.localId)) continue;
+      vistos.add(p.localId);
+      if (estadoParagem(p.localId).cls === 'feita') continue;
+      const l = dia.locais[p.localId] || {};
+      restantes.push({ localId: p.localId, nome: p.nome, morada: p.morada || l.morada, coords: coordsDe(p) || coordsDe(l), tipo: 'plano' });
+    }
+    for (const o of dia.ordens) {
+      if (!o.localId || o.localId === 'armazem' || vistos.has(o.localId)) continue;
+      if (estadoParagem(o.localId).cls === 'feita') continue;
+      vistos.add(o.localId);
+      const l = dia.locais[o.localId] || {};
+      extras.push({ localId: o.localId, nome: l.nome || o.localId, morada: l.morada, coords: coordsDe(l), tipo: 'tarefa', urgente: o.urgencia === 'Urgente' || o.urgencia === 'Alta', urgentissima: o.urgencia === 'Urgente', titulo: o.titulo });
+    }
+    return { restantes, extras };
+  }
+  // tarefas "Urgente" vão logo a seguir; as outras entram no ponto do percurso onde o desvio é menor
+  function encaixarTarefas(origem, restantes, extras) {
+    const seq = restantes.slice();
+    const urgentes = extras.filter((t) => t.urgentissima);
+    for (const t of extras.filter((t) => !t.urgentissima).sort((a, b) => (b.urgente ? 1 : 0) - (a.urgente ? 1 : 0))) {
+      if (!t.coords) { seq.push(t); continue; }
+      let melhor = seq.length, custo = Infinity;
+      for (let i = 0; i <= seq.length; i++) {
+        const a = i === 0 ? (origem && origem.coords) : seq[i - 1].coords;
+        const b = seq[i] && seq[i].coords;
+        let c;
+        if (a && b) c = distKm(a, t.coords) + distKm(t.coords, b) - distKm(a, b);
+        else if (a) c = distKm(a, t.coords);
+        else if (b) c = distKm(t.coords, b);
+        else continue;
+        if (c < custo) { custo = c; melhor = i; }
+      }
+      seq.splice(melhor, 0, t);
+    }
+    // várias urgentes: a mais próxima primeiro
+    const ordemUrg = [];
+    let ref = origem && origem.coords;
+    const porFazer = urgentes.slice();
+    while (porFazer.length) {
+      let i = 0;
+      if (ref) porFazer.forEach((t, j) => { if (t.coords && (!porFazer[i].coords || distKm(ref, t.coords) < distKm(ref, porFazer[i].coords))) i = j; });
+      const t = porFazer.splice(i, 1)[0];
+      ordemUrg.push(t); if (t.coords) ref = t.coords;
+    }
+    return ordemUrg.concat(seq);
+  }
+  // o Google Maps aceita até 9 paragens intermédias por ligação: rotas maiores ficam em partes
+  function linksMaps(seq) {
+    const links = [];
+    for (let k = 0; k < seq.length; k += 10) {
+      const parte = seq.slice(k, k + 10);
+      let url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving';
+      if (k > 0) url += '&origin=' + encodeURIComponent(destinoMaps(seq[k - 1]));
+      url += '&destination=' + encodeURIComponent(destinoMaps(parte[parte.length - 1]));
+      if (parte.length > 1) url += '&waypoints=' + encodeURIComponent(parte.slice(0, -1).map(destinoMaps).join('|'));
+      links.push(url);
+    }
+    return links;
+  }
+  function htmlBotaoRota(onde) {
+    if (!dia || dataSel !== dia.hoje) return '';
+    const { restantes, extras } = pontosRota();
+    if (!restantes.length && !extras.length) return '';
+    return `<div class="botoes"><button class="btn laranja" data-rotanova="${onde}">🗺️ Rota atualizada</button></div>
+      <div class="sub" style="margin-top:4px;">${restantes.length} paragens por visitar${extras.length ? ` + ${extras.length} ${extras.length === 1 ? 'tarefa' : 'tarefas'} (${extras.map((t) => esc(t.nome)).join(', ')})` : ''}, a partir de onde estás.</div>
+      <div data-rotares="${onde}"></div>`;
+  }
+  function ligarRota(el) {
+    el.querySelectorAll('[data-rotanova]').forEach((b) => b.onclick = async () => {
+      b.disabled = true; b.textContent = 'a calcular…';
+      const posicao = await new Promise((ok) => {
+        if (!navigator.geolocation) return ok(null);
+        navigator.geolocation.getCurrentPosition((p) => ok({ coords: { lat: p.coords.latitude, lon: p.coords.longitude } }), () => ok(null), { timeout: 5000, maximumAge: 120000 });
+      });
+      const { restantes, extras } = pontosRota();
+      const seq = encaixarTarefas(posicao, restantes, extras);
+      const links = linksMaps(seq);
+      const res = el.querySelector(`[data-rotares="${b.dataset.rotanova}"]`);
+      res.innerHTML = `<ol style="margin:10px 0 0 18px;padding:0;font-size:14px;line-height:1.6;">${seq.map((pt) => `<li>${esc(pt.nome)}${pt.tipo === 'tarefa' ? ` <span class="badge ${pt.urgentissima ? 'mau' : pt.urgente ? 'curso' : 'azul'}">tarefa${pt.urgentissima ? ' urgente' : ''}</span>` : ''}${pt.coords ? '' : ' <span class="sub">(pela morada)</span>'}</li>`).join('')}</ol>
+        <div class="botoes">${links.map((l, i) => `<a class="btn laranja" href="${esc(l)}" target="_blank" rel="noopener">Abrir no Google Maps${links.length > 1 ? ` (${i + 1}/${links.length})` : ''}</a>`).join('')}</div>
+        ${posicao ? '' : '<div class="sub" style="margin-top:4px;">Não deu para saber onde estás: as tarefas foram encaixadas entre as paragens. O Maps parte da tua localização.</div>'}`;
+      b.disabled = false; b.textContent = '🗺️ Rota atualizada';
+    });
+  }
+
   // ---------- visita em curso ----------
   function renderFaixa() {
     const v = dia && dia.aberta;
@@ -398,7 +494,8 @@
     const el = $('v-rota');
     const planos = dia.planos;
     if (!planos.length) {
-      el.innerHTML = `<div class="cartao vazio">Ainda não há plano de reposição para ${dataSel === dia.hoje ? 'hoje' : esc(dataBonita(dataSel))}.<br><span style="font-size:12.5px;">O plano aparece aqui quando o Pedro ou o Meir o enviarem do painel.</span></div>` + htmlVisitasSemPlano();
+      el.innerHTML = `<div class="cartao vazio">Ainda não há plano de reposição para ${dataSel === dia.hoje ? 'hoje' : esc(dataBonita(dataSel))}.<br><span style="font-size:12.5px;">O plano aparece aqui quando o Pedro ou o Meir o enviarem do painel.</span></div>` + (dataSel === dia.hoje && pontosRota().extras.length ? `<div class="cartao"><h2>Visitas de hoje (tarefas)</h2>${htmlBotaoRota('rota')}</div>` : '') + htmlVisitasSemPlano();
+      ligarRota(el);
       return;
     }
     el.innerHTML = planos.map((pl) => {
@@ -409,6 +506,7 @@
         <div class="sub">${pl.responsavelNome ? 'Repositor: <b>' + esc(pl.responsavelNome) + '</b> · ' : ''}${pl.paragens.length} paragens${pl.saida ? ' · saída ' + esc(pl.saida) : ''}${pl.fim ? ' · fim previsto ' + esc(pl.fim) : ''}${pl.km ? ' · ' + Math.round(pl.km) + ' km' : ''}</div>
         <div class="etiquetas"><span class="badge ${feitas === pl.paragens.length ? 'ok' : ''}">${feitas}/${pl.paragens.length} visitados</span><span class="badge ${prontas === pl.paragens.length ? 'ok' : 'curso'}">${prontas}/${pl.paragens.length} caixas prontas</span></div>
         ${pl.nota ? `<div class="desc" style="margin-top:8px;font-size:13.5px;background:var(--soft);padding:8px 10px;border-radius:6px;">📝 ${esc(pl.nota)}</div>` : ''}
+        ${pl === planos[0] ? htmlBotaoRota('rota') : ''}
         ${pl.mapsLinks && pl.mapsLinks.length ? `<div class="botoes">${pl.mapsLinks.map((l, i) => `<a class="btn laranja" href="${esc(l)}" target="_blank" rel="noopener">🗺️ Rota no Google Maps${pl.mapsLinks.length > 1 ? ' (' + (i + 1) + ')' : ''}</a>`).join('')}</div>` : ''}
       </div>` + pl.paragens.map((p) => {
         const e = estadoParagem(p.localId);
@@ -431,6 +529,7 @@
       }).join('') + htmlVisitasSemPlano(pl);
     }).join('');
     ligarAcoes(el);
+    ligarRota(el);
   }
   // visitas do dia a locais que não estavam no plano (ex.: avaria urgente)
   function htmlVisitasSemPlano(pl) {
@@ -600,16 +699,18 @@
       ${o.maquina && o.localId ? `<div class="sub" style="margin-top:4px;">${esc(nomeLocal(o.localId))}</div>` : ''}
       ${o.descricao ? `<div class="desc">${esc(o.descricao)}</div>` : ''}
       ${o.ultimaVez ? `<div class="sub" style="margin-top:4px;">Última vez: ${diaCurto(o.ultimaVez)} por ${esc(o.ultimaPor || '')}</div>` : ''}
-      <div class="botoes"><button class="btn ${proxima ? '' : 'verde'}" data-feito="${esc(o.id)}" data-tit="${esc(o.titulo)}">${proxima ? 'Já fiz (antes do tempo)' : 'Feito'}</button></div></div>`;
+      <div class="botoes"><button class="btn ${proxima ? '' : 'verde'}" data-feito="${esc(o.id)}" data-tit="${esc(o.titulo)}">${proxima ? 'Já fiz (antes do tempo)' : 'Feito'}</button>${o.localId && o.localId !== 'armazem' && dia.locais[o.localId] ? `<a class="btn" href="${linkNavegar(dia.locais[o.localId])}" target="_blank" rel="noopener">📍 Navegar</a>` : ''}</div></div>`;
   }
   function renderTarefas() {
     const el = $('v-tarefas');
     const os = dia.ordens;
     el.innerHTML = `<div class="cartao"><h2>Tarefas e ordens</h2><div class="sub">Pendentes até ${dataSel === dia.hoje ? 'hoje' : esc(dataBonita(dataSel))}, incluindo atrasadas e sem data.</div>
+      ${os.some((o) => o.localId && o.localId !== 'armazem') ? htmlBotaoRota('tarefas') : ''}
       ${os.length ? os.map((o) => htmlOrdem(o)).join('') : '<div class="vazio">Nada pendente. 👌</div>'}</div>
       ${(dia.proximas || []).length ? `<div class="cartao"><details data-k="proximas"><summary>Próximas (${dia.proximas.length}) — ainda não estão para fazer</summary>${dia.proximas.map((o) => htmlOrdem(o, true)).join('')}</details></div>` : ''}
       ${dia.feitasHoje.length ? `<div class="cartao"><h2>Feitas ${dataSel === dia.hoje ? 'hoje' : 'neste dia'}</h2>${dia.feitasHoje.map((o) => `<div class="item"><div class="tit">✓ ${esc(o.titulo)}</div><div class="sub">${esc(o.por || '')} às ${hhmm(o.em)}${o.maquina ? ' · máquina ' + esc(o.maquina) : ''}</div></div>`).join('')}</div>` : ''}`;
     ligarAcoes(el);
+    ligarRota(el);
   }
 
   // ---------- tickets ----------
