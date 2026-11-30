@@ -379,13 +379,28 @@
   }
 
   // ---------- visita em curso ----------
+  const SNACK_EXTRA = new Set(['013', '014', '016', '017', '018']);
+  const tipoMaq = (m) => (String(m).endsWith('-S') || SNACK_EXTRA.has(m)) ? 'snacks' : 'café';
+  const maquinasDoLocal = (localId) => ((dia && dia.locais[localId]) || {}).maquinas || [];
+  const segAberto = (v) => (v.segmentos || []).find((x) => !x.fim) || null;
   function renderFaixa() {
     const v = dia && dia.aberta;
     const el = $('faixaVisita');
     if (!v) { el.innerHTML = ''; return; }
-    el.innerHTML = `<div class="faixa"><div><div style="font-size:12px;">${v.localId === 'armazem' ? 'No armazém' : 'Em visita'} desde ${hhmm(v.inicio)} · ${fmtMin(minutosDesde(v.inicio))}</div><b>${esc(v.localNome)}</b></div>
-      <button class="btn escuro" id="btnSair">${v.localId === 'armazem' ? 'Terminar' : 'Terminar visita'}</button></div>`;
+    const sg = segAberto(v);
+    const varias = maquinasDoLocal(v.localId).length > 1;
+    el.innerHTML = `<div class="faixa"><div><div style="font-size:12px;">${v.localId === 'armazem' ? 'No armazém' : 'Em visita'} desde ${hhmm(v.inicio)} · ${fmtMin(minutosDesde(v.inicio))}</div><b>${esc(v.localNome)}</b>${varias && sg ? `<div style="font-size:12px;">a repor ${esc(sg.maquina)} (${tipoMaq(sg.maquina)}) há ${fmtMin(minutosDesde(sg.inicio))}</div>` : ''}</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">${varias && sg ? `<button class="btn" id="btnFimMaq">Terminar ${esc(sg.maquina)}</button>` : ''}<button class="btn escuro" id="btnSair">${v.localId === 'armazem' ? 'Terminar' : 'Terminar visita'}</button></div></div>`;
     $('btnSair').onclick = terminarVisita;
+    if ($('btnFimMaq')) $('btnFimMaq').onclick = terminarMaquina;
+  }
+  async function terminarMaquina() {
+    try { mostrarResultado(await enviar('visita', 'POST', { acao: 'maquina-fim' })); await carregarDia(); }
+    catch (err) { mostrarErro(err); }
+  }
+  async function comecarMaquina(maquina) {
+    try { mostrarResultado(await enviar('visita', 'POST', { acao: 'maquina-inicio', maquina })); await carregarDia(); }
+    catch (err) { mostrarErro(err); }
   }
   async function terminarVisita() {
     try {
@@ -421,10 +436,24 @@
       return;
     }
     const maq = v.maquinas && v.maquinas.length ? ' · ' + v.maquinas.join(', ') : '';
+    if (r.acao === 'maquina-fim') {
+      const sg = r.segmento;
+      const faltam = r.faltam || [];
+      el.innerHTML = `<div class="cartao resultado saida"><div class="sub">${sg ? `Máquina terminada às ${hhmm(sg.fim)}` : 'Máquina terminada'}</div>
+        <div class="grande">${sg ? `${esc(sg.maquina)} (${tipoMaq(sg.maquina)}) · ${fmtMin(sg.min)}` : esc(v.localNome)}</div>
+        <div class="sub">${faltam.length ? `Ainda falta neste local: <b>${faltam.map((m) => esc(m) + ' (' + tipoMaq(m) + ')').join(', ')}</b>. Começa já, para o tempo ficar separado por máquina.` : `Todas as máquinas de ${esc(v.localNome)} feitas.`}</div>
+        <div class="botoes">${faltam.map((m) => `<button class="btn verde" data-comecar="${esc(m)}">▶ Começar ${esc(m)} (${tipoMaq(m)})</button>`).join('')}
+          <button class="btn escuro" id="resSair">Sair de ${esc(v.localNome)}</button></div></div>`;
+      el.querySelectorAll('[data-comecar]').forEach((b) => b.onclick = () => comecarMaquina(b.dataset.comecar));
+      $('resSair').onclick = terminarVisita;
+      window.scrollTo(0, 0);
+      return;
+    }
     if (r.acao === 'saida') {
       el.innerHTML = `<div class="cartao resultado saida"><div class="sub">Saída registada às ${hhmm(v.fim)}</div>
         <div class="grande">${esc(v.localNome)} · ${fmtMin(v.duracaoMin)}</div>
         <div class="sub">Chegada às ${hhmm(v.inicio)}${esc(maq)}.</div>
+        ${Object.keys(v.porMaquina || {}).length > 1 ? `<div class="sub" style="margin-top:4px;">${Object.entries(v.porMaquina).map(([m, min]) => `${esc(m)} (${tipoMaq(m)}) ${fmtMin(min)}`).join(' · ')}</div>` : ''}
         <div class="botoes"><button class="btn" id="resFechar">OK</button></div></div>`;
     } else {
       const ts = dia ? ticketsDoLocal(v.localId) : [];
@@ -436,17 +465,24 @@
       el.innerHTML = `<div class="cartao resultado entrada"><div class="sub">${r.juntou ? 'Máquina ' + esc(r.juntou) + ' juntada à visita' : r.repetido ? 'Visita em curso' : 'Chegada registada às ' + hhmm(v.inicio)}</div>
         <div class="grande">${esc(v.localNome)}</div>
         ${r.anterior ? `<div class="sub">A visita anterior (${esc(r.anterior.localNome)}) foi fechada automaticamente.</div>` : ''}
-        <div class="sub" style="margin-top:4px;">À saída, lê outra vez o mesmo QR ou carrega em <b>Terminar visita</b>.</div>
+        ${(() => {
+          const outras = maquinasDoLocal(v.localId).filter((m) => m !== ultima);
+          if (!outras.length || !ultima) return '<div class="sub" style="margin-top:4px;">À saída, lê outra vez o mesmo QR ou carrega em <b>Terminar visita</b>.</div>';
+          const porFazer = outras.filter((m) => !(v.maquinas || []).includes(m));
+          return `<div class="sub" style="margin-top:4px;">A repor <b>${esc(ultima)} (${tipoMaq(ultima)})</b>${r.terminou ? ` · a ${esc(r.terminou.maquina)} ficou com ${fmtMin(r.terminou.min)}` : ''}. Quando acabares esta máquina, lê outra vez o QR dela${porFazer.length ? ` e passa à ${porFazer.map(esc).join(', ')}` : ''}.</div>`;
+        })()}
         ${ts.length ? `<div class="maqtit">Tickets abertos (${ts.length})</div>${ts.map(htmlTicket).join('')}` : ''}
         <div class="maqtit">Tarefas para fazer agora${ultima ? ' · máquina ' + esc(ultima) + ' e local' : ''} (${os.length})</div>
         ${os.length ? os.map((o) => htmlOrdem(o)).join('') : '<div class="sub" style="padding:6px 0;">Nenhuma tarefa pendente nesta máquina. 👌</div>'}
         ${prox.length ? `<details><summary>Próximas tarefas deste local (${prox.length})</summary>${prox.map((o) => htmlOrdem(o, true)).join('')}</details>` : ''}
         <div class="botoes">
+          ${ultima && maquinasDoLocal(v.localId).length > 1 ? `<button class="btn" id="resFimMaq">Terminar ${esc(ultima)}</button>` : ''}
           <button class="btn escuro" id="resSair">Terminar visita</button>
           ${ultima ? `<a class="btn" href="/assistencia/?m=${encodeURIComponent(ultima)}&equipa=1">Reportar avaria</a>` : ''}
           <button class="btn" id="resFechar">Fechar</button>
         </div></div>`;
       const s = $('resSair'); if (s) s.onclick = async () => { await terminarVisita(); };
+      const fm = $('resFimMaq'); if (fm) fm.onclick = terminarMaquina;
       ligarAcoes(el);
     }
     const f = $('resFechar'); if (f) f.onclick = () => { el.innerHTML = ''; };
