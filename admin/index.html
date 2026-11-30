@@ -7586,7 +7586,7 @@
   function eqMontarSelectMaquinas() {
     const sel = document.getElementById('eqOMaquina');
     const maqs = [...Object.keys(MACHINES), ...Object.keys(MAQUINAS_OFFLINE)].filter(m => !MAQUINAS_EXCLUIDAS.has(m)).sort();
-    sel.innerHTML = '<option value="">— nenhuma em especial —</option><option value="*armazem">📦 Armazém (preparação de caixas)</option><option value="*snacks">Todas as de snacks (uma tarefa cada)</option><option value="*cafe">Todas as de café (uma tarefa cada)</option><option value="*todas">Todas as máquinas (uma tarefa cada)</option>' +
+    sel.innerHTML = '<option value="">— nenhuma em especial —</option><option value="*armazem">📦 Armazém</option><option value="*snacks">Todas as de snacks (uma tarefa cada)</option><option value="*cafe">Todas as de café (uma tarefa cada)</option><option value="*todas">Todas as máquinas (uma tarefa cada)</option>' +
       maqs.map(m => `<option value="${m}">${escapeHtml(machineLabelTipo(m))}</option>`).join('');
   }
   async function eqCriarOrdem() {
@@ -7683,13 +7683,19 @@
     wrap.innerHTML = '<div class="state small">a carregar…</div>';
     try {
       const { visitas } = await eqApi('visitas?dias=' + dias);
+      // armazém: contado à parte por pessoa — o preparador vai lá fazer as caixas, o repositor carregar/descarregar
+      const perfis = {};
+      try { for (const u of (await eqApi('utilizadores')).utilizadores || []) perfis[u.utilizador] = u.perfil; } catch {}
+      const atividadeArmazem = (v) => ({ preparador: 'preparação de caixas', repositor: 'carga / descarga', ambos: 'caixas e carga' })[v.perfil || perfis[v.utilizador]] || 'armazém';
+      for (const v of visitas) if (v.localId === 'armazem') { v.localId = 'armazem:' + v.utilizador; v.localNome = `📦 Armazém · ${v.nome} (${atividadeArmazem(v)})`; }
+      const eArmazem = (v) => String(v.localId).startsWith('armazem');
       if (!visitas.length) { wrap.innerHTML = '<div class="state small">Ainda não há visitas registadas neste período. Ficam registadas quando o repositor lê o QR das máquinas em /reposicao.</div>'; return; }
       const validas = visitas.filter(v => v.fim && (v.fecho === 'qr' || v.fecho === 'botao'));
-      const agrupar = (chave, nome) => {
+      const agrupar = (chave, nome, lista = visitas) => {
         const g = new Map();
-        for (const v of visitas) {
+        for (const v of lista) {
           const k = v[chave];
-          const e = g.get(k) || { nome: v[nome], todas: 0, mins: [], ultima: null, semSaida: 0 };
+          const e = g.get(k) || { nome: v[nome], utilizador: v.utilizador, todas: 0, mins: [], ultima: null, semSaida: 0 };
           e.todas++; if (!e.ultima || v.inicio > e.ultima) e.ultima = v.inicio;
           if (v.fim && (v.fecho === 'qr' || v.fecho === 'botao')) e.mins.push(v.duracaoMin); else if (v.fim || v.fecho) e.semSaida++;
           g.set(k, e);
@@ -7727,13 +7733,20 @@
         }
       }
       const porMaquinaLista = [...porMaq.values()].map(e => ({ ...e, media: e.mins.reduce((s, x) => s + x, 0) / e.mins.length })).sort((a, b) => a.local.localeCompare(b.local) || a.maquina.localeCompare(b.maquina));
-      const porPessoa = agrupar('utilizador', 'nome').sort((a, b) => b.todas - a.todas);
-      const mediaGeral = validas.length ? validas.reduce((s, v) => s + v.duracaoMin, 0) / validas.length : null;
+      // por pessoa: visitas aos clientes; o armazém fica numa coluna à parte
+      const porPessoa = agrupar('utilizador', 'nome', visitas.filter(v => !eArmazem(v))).sort((a, b) => b.todas - a.todas);
+      const armazemPorPessoa = {};
+      for (const v of validas) if (eArmazem(v)) armazemPorPessoa[v.utilizador] = (armazemPorPessoa[v.utilizador] || 0) + v.duracaoMin;
+      for (const v of validas) if (eArmazem(v) && !porPessoa.some(e => e.utilizador === v.utilizador)) porPessoa.push({ utilizador: v.utilizador, nome: v.nome, todas: 0, media: null, total: 0 });
+      const validasLocais = validas.filter(v => !eArmazem(v));
+      const mediaGeral = validasLocais.length ? validasLocais.reduce((s, v) => s + v.duracaoMin, 0) / validasLocais.length : null;
+      const totalArmazem = validas.filter(eArmazem).reduce((s, v) => s + v.duracaoMin, 0);
       wrap.innerHTML = `
         <div class="kpis" style="margin-bottom:12px;">
           <div class="kpi"><div class="value">${visitas.length}</div><div class="label">Visitas registadas</div></div>
-          <div class="kpi"><div class="value">${eqMin(mediaGeral)}</div><div class="label">Tempo médio por local</div></div>
-          <div class="kpi"><div class="value">${eqMin(validas.reduce((s, v) => s + v.duracaoMin, 0))}</div><div class="label">Tempo total nos locais</div></div>
+          <div class="kpi"><div class="value">${eqMin(mediaGeral)}</div><div class="label">Tempo médio por local (clientes)</div></div>
+          <div class="kpi"><div class="value">${eqMin(validasLocais.reduce((s, v) => s + v.duracaoMin, 0))}</div><div class="label">Tempo total nos clientes</div></div>
+          <div class="kpi"><div class="value">${eqMin(totalArmazem)}</div><div class="label">Tempo no armazém</div></div>
           <div class="kpi"><div class="value">${visitas.filter(v => v.fecho && !(v.fim && (v.fecho === 'qr' || v.fecho === 'botao'))).length}</div><div class="label">Sem saída lida (fora das médias)</div></div>
         </div>
         <h3 style="font-size:13.5px;margin:4px 0 6px;">Por local <span style="font-weight:400;color:var(--muted);font-size:12px;">(tempo total no local, todas as máquinas)</span></h3>
@@ -7746,8 +7759,8 @@
           <td data-label="Máquina"><b>${escapeHtml(e.maquina)}</b>${maqTag(e.maquina)}</td><td data-label="Local">${escapeHtml(e.local)}</td>
           <td data-label="Vezes" class="num">${e.mins.length}</td><td data-label="Média" class="num"><b>${eqMin(e.media)}</b></td><td data-label="Mín." class="num">${eqMin(Math.min(...e.mins))}</td><td data-label="Máx." class="num">${eqMin(Math.max(...e.mins))}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <h3 style="font-size:13.5px;margin:16px 0 6px;">Por pessoa</h3>
-        <div class="table-wrap cards-mobile"><table><thead><tr><th>Pessoa</th><th class="num">Visitas</th><th class="num">Média por local</th><th class="num">Tempo total</th></tr></thead><tbody>${porPessoa.map(e => `<tr>
-          <td data-label="Pessoa">${escapeHtml(e.nome)}</td><td data-label="Visitas" class="num">${e.todas}</td><td data-label="Média" class="num">${eqMin(e.media)}</td><td data-label="Total" class="num">${eqMin(e.total)}</td></tr>`).join('')}</tbody></table></div>
+        <div class="table-wrap cards-mobile"><table><thead><tr><th>Pessoa</th><th class="num">Visitas a clientes</th><th class="num">Média por local</th><th class="num">Tempo nos clientes</th><th class="num">Tempo no armazém</th></tr></thead><tbody>${porPessoa.map(e => `<tr>
+          <td data-label="Pessoa">${escapeHtml(e.nome)}</td><td data-label="Visitas" class="num">${e.todas}</td><td data-label="Média" class="num">${eqMin(e.media)}</td><td data-label="Clientes" class="num">${eqMin(e.total)}</td><td data-label="Armazém" class="num">${armazemPorPessoa[e.utilizador] ? eqMin(armazemPorPessoa[e.utilizador]) : '—'}</td></tr>`).join('')}</tbody></table></div>
         <h3 style="font-size:13.5px;margin:16px 0 6px;">Últimas visitas</h3>
         <div class="table-wrap cards-mobile" style="max-height:480px;overflow-y:auto;"><table><thead><tr><th>Dia</th><th>Pessoa</th><th>Local</th><th>Entrada</th><th>Saída</th><th class="num">Tempo</th><th></th></tr></thead><tbody>${visitas.slice(0, 100).map(v => `<tr style="${v.fim && (v.fecho === 'qr' || v.fecho === 'botao') ? '' : 'color:var(--muted);'}">
           <td data-label="Dia">${eqDia(v.data)}</td><td data-label="Pessoa">${escapeHtml(v.nome)}</td><td data-label="Local">${escapeHtml(v.localNome)}${v.maquinas && v.maquinas.length ? ` <span style="font-size:11px;color:var(--muted);">${v.maquinas.map(m => escapeHtml(m) + maqTag(m)).join(' ')}</span>` : ''}</td>

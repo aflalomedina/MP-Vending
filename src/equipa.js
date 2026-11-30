@@ -33,7 +33,7 @@ const VISITA_ID = /^\d{4}-\d{2}-\d{2}:\d{13}-[a-f0-9]{6}$/;
 const MAQ_RE = /^\d{3}(-S)?$/;
 // QR do armazém (mpvending.pt/reposicao/?qr=ARMAZEM): entrada/saída de quem prepara as caixas, como numa máquina
 const QR_ARMAZEM = "ARMAZEM";
-const LOCAL_ARMAZEM = { id: "armazem", nome: "Armazém (preparação de caixas)", morada: "", maquinas: [] };
+const LOCAL_ARMAZEM = { id: "armazem", nome: "Armazém", morada: "", maquinas: [] };
 const QR_RE = /^(\d{3}(-S)?|ARMAZEM)$/;
 
 const normUser = (u) => String(u || "").trim().toLowerCase();
@@ -345,7 +345,7 @@ async function registarVisita(request, env, s, p) {
   const data = dataLisboa(agora);
   const v = {
     id: `${data}:${agora.getTime()}-${aleatorio(3)}`,
-    data, utilizador: s.utilizador, nome: s.nome,
+    data, utilizador: s.utilizador, nome: s.nome, perfil: s.perfil || "",
     localId: local.id, localNome: local.nome,
     maquinas: maquina ? [maquina] : [],
     segmentos: maquina ? [{ maquina, inicio: agora.toISOString(), fim: null, min: null }] : [],
