@@ -871,6 +871,7 @@
         Compara o layout atual (export de canais da Luope) com um layout planeado, canal a canal. A sugestão usa as vendas dos últimos 20 dias úteis e mexe no mínimo de canais.
         O plano guardado fica partilhado e pode ser usado na lista de reposição numa visita pontual. Depois da troca, os canais têm de ser atualizados na Luope.
       </div>
+      <div style="margin-bottom:10px;"><button type="button" id="layoutTrocasPdfBtn" style="background:var(--ink);color:#fff;border:none;border-radius:4px;padding:8px 12px;font-size:12.5px;cursor:pointer;">Exportar trocas planeadas (PDF)</button> <span id="layoutTrocasPdfMsg" style="font-size:12px;margin-left:6px;"></span></div>
       <div id="layoutsResumo"><div class="state small">a carregar…</div></div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0 4px;">
         <div>
@@ -6576,6 +6577,7 @@
     document.getElementById('layoutPropostaBtn').onclick = () => abrirEditorLayout(sel.value, 'proposta');
     document.getElementById('layoutAtualBtn').onclick = () => abrirEditorLayout(sel.value, 'atual');
     document.getElementById('layoutGuardarBtn').onclick = () => guardarLayout();
+    document.getElementById('layoutTrocasPdfBtn').onclick = exportarTrocasLayoutPDF;
     document.getElementById('layoutTrocaFeitaBtn').onclick = async () => {
       if (!layoutEditor) return;
       const hoje = todayStr();
@@ -6618,9 +6620,9 @@
   }
 
   // Ajusta o export de canais antes do cálculo: frescos a zero (validade) e máquinas com layout planeado
-  function ajustarLayoutParaReposicao(layout) {
-    const usar = new Set(Array.from(document.querySelectorAll('.repo-usar-layout:checked')).map(el => el.value));
-    const frescosFora = !!(document.getElementById('repoFrescosValidade') || {}).checked;
+  function ajustarLayoutParaReposicao(layout, usarForcado) {
+    const usar = usarForcado || new Set(Array.from(document.querySelectorAll('.repo-usar-layout:checked')).map(el => el.value));
+    const frescosFora = !usarForcado && !!(document.getElementById('repoFrescosValidade') || {}).checked;
     const trocas = [];
     const frescosRetirar = [];
     let linhas = layout;
@@ -6727,6 +6729,37 @@
     return y + 10;
   }
 
+
+  // PDF só com as trocas de layout planeadas (canais que mudam), uma secção por máquina, por ordem de matrícula
+  function exportarTrocasLayoutPDF() {
+    const msg = document.getElementById('layoutTrocasPdfMsg');
+    const erro = (t) => { msg.style.color = 'var(--negative)'; msg.textContent = t; };
+    try {
+      if (!window.jspdf) return erro('A biblioteca de PDF ainda não carregou. Tenta outra vez.');
+      const planeadas = new Set(Object.keys(layoutsPlaneados).filter(m => (layoutsPlaneados[m].canais || []).length));
+      const trocas = ajustarLayoutParaReposicao(layoutExportRows, planeadas).trocas
+        .sort((a, b) => a.maquina.localeCompare(b.maquina, 'pt', { numeric: true }));
+      if (!trocas.length) return erro('Não há trocas planeadas: todos os planos guardados já coincidem com a Luope.');
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      const hoje = agoraPT().toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' });
+      const totalCanais = trocas.reduce((n, t) => n + t.canais.filter(c => c.antes !== c.depois).length, 0);
+      doc.setFontSize(16); doc.setFont(undefined, 'bold');
+      doc.text('Trocas de layout planeadas', 14, 18);
+      doc.setFont(undefined, 'normal'); doc.setFontSize(9.5); doc.setTextColor(110);
+      doc.text(`${hoje} · ${trocas.length} ${trocas.length === 1 ? 'máquina' : 'máquinas'} · ${totalCanais} canais a trocar`, 14, 24);
+      doc.setTextColor(0);
+      let y = 32;
+      for (const t of trocas) {
+        doc.setFontSize(9.5);
+        y = desenharTrocaLayoutPDF(doc, y, t);
+      }
+      const n = doc.getNumberOfPages();
+      for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(140); doc.text(`MP Vending · página ${i} de ${n}`, 14, 290); }
+      doc.save(`trocas_layout_${todayStr()}.pdf`);
+      msg.style.color = 'var(--positive)'; msg.textContent = `PDF gerado (${trocas.length} máquinas).`;
+    } catch (err) { erro('Erro ao gerar o PDF: ' + err.message); }
+  }
 
   // ===== Acessos Demo (mpvending.pt/demo) =====
   let demoEventosLigados = false;
