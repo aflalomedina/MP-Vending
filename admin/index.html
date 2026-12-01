@@ -3392,7 +3392,7 @@
     return Array.from(ms);
   }
 
-  // melhor ordem: força bruta até 8 paragens; acima disso, vizinho mais próximo + 2-opt
+  // melhor ordem pela matriz dada (distâncias em km): força bruta até 8 paragens; acima disso, vizinho mais próximo + 2-opt
   function ordemOtima(dur, n, voltar) {
     const custo = (ordem) => { let c = dur[0][ordem[0]]; for (let i = 1; i < ordem.length; i++) c += dur[ordem[i - 1]][ordem[i]]; if (voltar) c += dur[ordem[ordem.length - 1]][0]; return c; };
     const nos = Array.from({ length: n - 1 }, (_, i) => i + 1);
@@ -3463,7 +3463,7 @@
     const idx = res.indices; // posição na matriz → índice em pontos
     const todosPontos = [rotaMoradas.inicio, ...locais];
     const nM = idx.length;
-    const ordemM = ordemOtima(res.duracoes, nM, voltar);
+    const ordemM = ordemOtima(res.distancias, nM, voltar); // menor nº de km (e não menor tempo)
     const servico = Number(document.getElementById('rotaServico').value) || 20;
     const servicoCafe = Number(document.getElementById('rotaServicoCafe').value) || 0;
     const cafesSel = new Set(Array.from(document.querySelectorAll('.rota-cafe:checked')).map(el => el.value));
