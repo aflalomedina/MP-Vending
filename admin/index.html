@@ -577,8 +577,7 @@
 
 <div class="tabs">
   <button class="tab-btn active" data-view="diarias">Vendas Diárias</button>
-  <button class="tab-btn" data-view="tickets">Tickets <span class="tab-contador" id="ticketsContador"></span></button>
-  <button class="tab-btn" data-view="faturas">Faturas <span class="tab-contador" id="faturasContador"></span></button>
+  <button class="tab-btn" data-view="equipa">Equipa</button>
   <button class="tab-btn" data-view="maquinas">Máquinas</button>
   <button class="tab-btn" data-view="stocks">Stocks</button>
   <button class="tab-btn" data-view="reposicao">Reposição e Layouts</button>
@@ -586,8 +585,9 @@
   <button class="tab-btn" data-view="financeiro">Financeiro</button>
   <button class="tab-btn" data-view="smartcake">Smartcake</button>
   <button class="tab-btn" data-view="tarefas">Tarefas Pendentes</button>
-  <button class="tab-btn" data-view="equipa">Equipa</button>
   <button class="tab-btn" data-view="demo">Acessos Demo</button>
+  <button class="tab-btn" data-view="tickets">Tickets <span class="tab-contador" id="ticketsContador"></span></button>
+  <button class="tab-btn" data-view="faturas">Faturas <span class="tab-contador" id="faturasContador"></span></button>
 </div>
 
 <div class="tickets-alerta" id="ticketsAlerta" role="alert"><span id="ticketsAlertaTexto"></span><span class="ver">Ver tickets →</span></div>
@@ -1429,6 +1429,65 @@
     </div>
 
     <div class="panel full">
+      <h2>Tarefas e ordens para a equipa</h2>
+      <div style="font-size:13px;color:var(--muted);margin:-4px 0 12px;line-height:1.5;">
+        Aparecem no separador <b>Tarefas</b> de /reposicao (e na visita, quando o repositor lê o QR dessa máquina). Com "Toda a equipa", as tarefas de uma máquina só aparecem a quem faz reposição; para dar uma tarefa a quem prepara as caixas, escolha a pessoa em "Para". Frequência: uma vez (ad-hoc), a cada X semanas ou meses (conta a partir do dia em que é feita) ou após X visitas à máquina (cada chegada ao local conta uma) — ex.: limpar o moedeiro a cada 4 visitas em todas as máquinas de snacks.
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+        <div style="flex:2 1 240px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Tarefa / ordem</label>
+          <input type="text" id="eqOTitulo" maxlength="160" placeholder="ex: Limpar vidro, espirais e tabuleiro" style="width:100%;border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;" /></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Tipo</label>
+          <select id="eqOTipo" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option>Ordem</option><option>Tarefa</option><option>Limpeza</option><option>Manutenção</option></select></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Máquina</label>
+          <select id="eqOMaquina" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;max-width:220px;"></select></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Para</label>
+          <select id="eqOPara" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option value="">Toda a equipa</option></select></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Até ao dia</label>
+          <input type="date" id="eqOData" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;font-family:inherit;font-size:13px;" /></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Frequência</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="eqORepetir" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option value="nenhuma">Uma vez (ad-hoc)</option><option value="semanas">A cada X semanas</option><option value="meses">A cada X meses</option><option value="visitas">Após X visitas à máquina</option></select>
+            <span id="eqOIntervaloWrap" style="display:none;font-size:13px;color:var(--muted);">X = <input type="number" id="eqOIntervalo" min="1" max="100" value="1" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;width:64px;" /></span>
+          </div></div>
+        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Urgência</label>
+          <select id="eqOUrgencia" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option>Baixa</option><option selected>Média</option><option>Alta</option><option>Urgente</option></select></div>
+      </div>
+      <textarea id="eqODescricao" rows="2" maxlength="2000" placeholder="Detalhes (opcional)" style="width:100%;margin-top:10px;border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"></textarea>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+        <button type="button" id="eqOCriarBtn" style="background:var(--ink);color:#fff;border:none;border-radius:4px;padding:8px 16px;font-size:13px;cursor:pointer;">Criar</button>
+        <span id="eqOMsg" style="font-size:13px;"></span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);">
+        <b style="font-size:13.5px;margin-right:4px;">Ver tarefas:</b>
+        <select id="eqOFiltro" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;"><option value="pendentes">Pendentes</option><option value="feitas">Feitas</option><option value="todas">Todas</option></select>
+        <select id="eqOFiltroData" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;" aria-label="Data">
+          <option value="">Qualquer data</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option>
+          <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="dia">Escolher dia…</option>
+        </select>
+        <input type="date" id="eqOFiltroDia" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;display:none;" aria-label="Dia" />
+        <select id="eqOFiltroMaq" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;max-width:100%;" aria-label="Máquina"><option value="">Todas as máquinas</option></select>
+        <span id="eqOContagem" style="font-size:12px;color:var(--muted);"></span>
+      </div>
+      <div class="table-wrap cards-mobile" id="eqOrdensWrap" style="margin-top:12px;"><div class="state small">a carregar…</div></div>
+    </div>
+
+    <div class="panel full">
+      <h2>Planos enviados</h2>
+      <div style="font-size:13px;color:var(--muted);margin:-4px 0 12px;">Enviados a partir de <b>Reposição e Layouts → Enviar para a equipa</b>. 📦 = caixa pronta · ✓ = local visitado (QR).</div>
+      <div class="table-wrap cards-mobile" id="eqPlanosWrap"><div class="state small">a carregar…</div></div>
+    </div>
+
+    <div class="panel full">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
+        <h2 style="margin:0;">Tempo em cada local</h2>
+        <select id="eqTemposPeriodo" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;font-family:inherit;font-size:13px;">
+          <option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="180">Últimos 180 dias</option>
+        </select>
+      </div>
+      <div style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Da leitura do QR à chegada até à leitura (ou "Terminar visita") à saída. Visitas fechadas automaticamente (leu o QR do local seguinte) ou sem saída (mais de 3h abertas) aparecem na lista mas não entram nas médias.</div>
+      <div id="eqTemposWrap"><div class="state small">a carregar…</div></div>
+    </div>
+    <div class="panel full">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
         <h2 style="margin:0;">Pessoas da equipa</h2>
         <a href="/reposicao/" target="_blank" style="font-size:13px;color:var(--accent-deep);">Abrir mpvending.pt/reposicao ↗</a>
@@ -1464,66 +1523,6 @@
       <div class="table-wrap cards-mobile" id="eqUsersWrap" style="margin-top:14px;"><div class="state small">a carregar…</div></div>
     </div>
 
-    <div class="panel full">
-      <h2>Tarefas e ordens para a equipa</h2>
-      <div style="font-size:13px;color:var(--muted);margin:-4px 0 12px;line-height:1.5;">
-        Aparecem no separador <b>Tarefas</b> de /reposicao (e na visita, quando o repositor lê o QR dessa máquina). Com "Toda a equipa", as tarefas de uma máquina só aparecem a quem faz reposição; para dar uma tarefa a quem prepara as caixas, escolha a pessoa em "Para". Frequência: uma vez (ad-hoc), a cada X semanas ou meses (conta a partir do dia em que é feita) ou após X visitas à máquina (cada chegada ao local conta uma) — ex.: limpar o moedeiro a cada 4 visitas em todas as máquinas de snacks.
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
-        <div style="flex:2 1 240px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Tarefa / ordem</label>
-          <input type="text" id="eqOTitulo" maxlength="160" placeholder="ex: Limpar vidro, espirais e tabuleiro" style="width:100%;border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;" /></div>
-        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Tipo</label>
-          <select id="eqOTipo" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option>Ordem</option><option>Tarefa</option><option>Limpeza</option><option>Manutenção</option></select></div>
-        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Máquina</label>
-          <select id="eqOMaquina" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;max-width:220px;"></select></div>
-        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Para</label>
-          <select id="eqOPara" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option value="">Toda a equipa</option></select></div>
-        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Até ao dia</label>
-          <input type="date" id="eqOData" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;font-family:inherit;font-size:13px;" /></div>
-        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Frequência</label>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <select id="eqORepetir" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option value="nenhuma">Uma vez (ad-hoc)</option><option value="semanas">A cada X semanas</option><option value="meses">A cada X meses</option><option value="visitas">Após X visitas à máquina</option></select>
-            <span id="eqOIntervaloWrap" style="display:none;font-size:13px;color:var(--muted);">X = <input type="number" id="eqOIntervalo" min="1" max="100" value="1" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;width:64px;" /></span>
-          </div></div>
-        <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Urgência</label>
-          <select id="eqOUrgencia" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"><option>Baixa</option><option selected>Média</option><option>Alta</option><option>Urgente</option></select></div>
-      </div>
-      <textarea id="eqODescricao" rows="2" maxlength="2000" placeholder="Detalhes (opcional)" style="width:100%;margin-top:10px;border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:13px;"></textarea>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-        <button type="button" id="eqOCriarBtn" style="background:var(--ink);color:#fff;border:none;border-radius:4px;padding:8px 16px;font-size:13px;cursor:pointer;">Criar</button>
-        <span id="eqOMsg" style="font-size:13px;"></span>
-        <span style="flex:1;"></span>
-        <label style="font-size:13px;color:var(--muted);">Mostrar:
-          <select id="eqOFiltro" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;"><option value="pendentes">Pendentes</option><option value="feitas">Feitas</option><option value="todas">Todas</option></select></label>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
-        <select id="eqOFiltroData" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;" aria-label="Data">
-          <option value="">Qualquer data</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option>
-          <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="dia">Escolher dia…</option>
-        </select>
-        <input type="date" id="eqOFiltroDia" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;display:none;" aria-label="Dia" />
-        <select id="eqOFiltroMaq" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;max-width:100%;" aria-label="Máquina"><option value="">Todas as máquinas</option></select>
-        <span id="eqOContagem" style="font-size:12px;color:var(--muted);"></span>
-      </div>
-      <div class="table-wrap cards-mobile" id="eqOrdensWrap" style="margin-top:12px;"><div class="state small">a carregar…</div></div>
-    </div>
-
-    <div class="panel full">
-      <h2>Planos enviados</h2>
-      <div style="font-size:13px;color:var(--muted);margin:-4px 0 12px;">Enviados a partir de <b>Reposição e Layouts → Enviar para a equipa</b>. 📦 = caixa pronta · ✓ = local visitado (QR).</div>
-      <div class="table-wrap cards-mobile" id="eqPlanosWrap"><div class="state small">a carregar…</div></div>
-    </div>
-
-    <div class="panel full">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
-        <h2 style="margin:0;">Tempo em cada local</h2>
-        <select id="eqTemposPeriodo" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;font-family:inherit;font-size:13px;">
-          <option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="180">Últimos 180 dias</option>
-        </select>
-      </div>
-      <div style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Da leitura do QR à chegada até à leitura (ou "Terminar visita") à saída. Visitas fechadas automaticamente (leu o QR do local seguinte) ou sem saída (mais de 3h abertas) aparecem na lista mas não entram nas médias.</div>
-      <div id="eqTemposWrap"><div class="state small">a carregar…</div></div>
-    </div>
   </div>
 
 </main>
