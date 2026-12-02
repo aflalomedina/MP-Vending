@@ -71,7 +71,13 @@ export async function listarTickets(env) {
 // Sem isso, a página /assistencia envia o email pelo Web3Forms (o mesmo do formulário de contacto do site).
 async function enviarEmailServidor(env, t) {
   if (!env.RESEND_API_KEY || !env.TICKETS_EMAIL) return false;
-  const linhas = [
+  const auto = !!t.automatico;
+  const linhas = auto ? [
+    `Ticket nº ${t.numero} — alerta automático`,
+    `Máquina: ${t.maquinaId || t.maquina}`,
+    `\n${t.descricao}`,
+    `\nVer no painel: https://mpvending.pt/admin/#tickets`,
+  ] : [
     `Ticket nº ${t.numero}`,
     `Quando: ${t.ocorridoEm || t.criadoEm}`,
     `Máquina: ${t.maquina}`,
@@ -88,7 +94,7 @@ async function enviarEmailServidor(env, t) {
     body: JSON.stringify({
       from: env.TICKETS_EMAIL_FROM || "MP Vending <onboarding@resend.dev>",
       to: String(env.TICKETS_EMAIL).split(",").map(s => s.trim()).filter(Boolean),
-      subject: `🔧 Ticket nº ${t.numero} — ${t.tipo} — ${t.maquina}`,
+      subject: auto ? `⚠️ Alerta automático — ${t.maquinaId || t.maquina}` : `🔧 Ticket nº ${t.numero} — ${t.tipo} — ${t.maquina}`,
       text: linhas.join("\n"),
     }),
   });
@@ -158,6 +164,24 @@ export async function handleTicketPublico(request, env, ctx) {
     try { emailServidor = await enviarEmailServidor(env, ticket); } catch { emailServidor = false; }
   }
   return json({ ok: true, numero, emailServidor });
+}
+
+// Ticket aberto pelo monitor automático de vendas (src/monitor.js): máquina online mas sem vender / vendas muito abaixo do normal
+export async function criarTicketAutomatico(env, { maquinaId, descricao }) {
+  const resumo = await lerResumo(env);
+  const numero = (Number(resumo.contador) || 0) + 1;
+  const agora = new Date().toISOString();
+  const id = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+  const ticket = {
+    id, numero, criadoEm: agora, ocorridoEm: "", telefone: "automático", maquina: maquinaId ? `Máquina ${maquinaId} (alerta automático)` : "Várias máquinas (alerta automático)",
+    tipo: "Outro", descricao: limpar("🤖 ALERTA AUTOMÁTICO: " + descricao, 1000), nome: "Monitor automático",
+    estado: "Novo", notas: "", responsavel: "", atualizadoEm: agora, resolvidoEm: null, fotos: 0, maquinaId: maquinaId || "", automatico: true,
+  };
+  await env.HISTORY_KV.put(`ticket:${id}`, JSON.stringify(ticket));
+  await gravarResumo(env, { ...resumo, contador: numero, novos: (Number(resumo.novos) || 0) + 1, ultimoId: id, ultimoEm: agora });
+  let email = false;
+  if (env.RESEND_API_KEY && env.TICKETS_EMAIL) { try { email = await enviarEmailServidor(env, ticket); } catch {} }
+  return { numero, id, email };
 }
 
 // Equipa (mpvending.pt/reposicao): o repositor muda o estado e deixa uma nota, que fica no histórico do ticket.
