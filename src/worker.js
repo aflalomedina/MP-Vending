@@ -1,5 +1,6 @@
 import { handleDemo, handleDemoAcessos } from "./demo.js";
 import { handleTicketPublico, handleTickets } from "./tickets.js";
+import { verificarMaquinas } from "./monitor.js";
 import { handleFaturaPublica, handleFaturas } from "./faturas.js";
 import { handleEquipa, handleEquipaAdmin, marcarMudanca } from "./equipa.js";
 
@@ -944,6 +945,11 @@ export default {
 
   // cron (wrangler.jsonc → triggers.crons): grava o resumo do dia às 23:55 de Lisboa
   async scheduled(event, env, ctx) {
+    // "*/30 9-20 * * *" (UTC) → monitor de máquinas; o outro cron grava o resumo do dia
+    if (event.cron === "*/30 9-20 * * *") {
+      ctx.waitUntil(verificarMaquinas(env, queryCard, CARDS).catch((err) => console.error("Monitor de máquinas falhou:", err.message)));
+      return;
+    }
     ctx.waitUntil(guardarResumoDiario(env, false).catch((err) => console.error("Resumo diário falhou:", err.message)));
   },
 
@@ -1038,6 +1044,15 @@ async function tratarPedido(request, env, ctx, url) {
     if (url.pathname.startsWith("/admin") || url.pathname.startsWith("/api/")) {
       if (!checkAuth(request, env)) {
         return unauthorizedResponse();
+      }
+    }
+
+    // /api/monitor-maquinas → simula o monitor (não cria tickets) para ver o que seria assinalado; ?forcar=1 ignora o horário
+    if (url.pathname === "/api/monitor-maquinas") {
+      try {
+        return jsonResponse(await verificarMaquinas(env, queryCard, CARDS, { dry: true, forcar: url.searchParams.get("forcar") === "1" }));
+      } catch (err) {
+        return jsonResponse({ error: err.message }, 500);
       }
     }
 
