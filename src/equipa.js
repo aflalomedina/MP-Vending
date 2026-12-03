@@ -594,7 +594,10 @@ async function handleApiEquipa(request, env, s, caminho) {
       atual.emFalta = atual.emFalta || {};
       let desmarcou = false;
       if (typeof p.feito === "boolean") {
-        if (p.feito) { atual.itens[chave] = 1; delete atual.emFalta[chave]; } else { delete atual.itens[chave]; desmarcou = true; }
+        if (p.feito) {
+          if (atual.emFalta[chave]) await registarLog(env, { quem: s.nome, utilizador: s.utilizador, tipo: "falta", localId, texto: `falta retirada (erro de contagem): ${it.produto} (${paragem.nome})` });
+          atual.itens[chave] = 1; delete atual.emFalta[chave];
+        } else { delete atual.itens[chave]; desmarcou = true; }
       }
       if (temFalta) {
         if (p.falta === null) { delete atual.emFalta[chave]; desmarcou = true; }
@@ -976,6 +979,30 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
     orfas.forEach((planoId, i) => juntarFaltas(planoId.slice(0, 10), planoId, caixasOrfas[i], null));
     faltas.sort((a, b) => String(b.em || b.data).localeCompare(String(a.em || a.data)));
     return json({ faltas });
+  }
+
+  // admin dá uma falta como "erro de contagem" (ou limpa a nota de falta): o produto passa a contar como posto na caixa
+  if (recurso === "faltas" && metodo === "PUT") {
+    const b = (await corpo()) || {};
+    const planoId = String(b.planoId || ""), localId = String(b.localId || "");
+    if (!PLANO_ID.test(planoId) || !localId) return json({ error: "Falta o plano ou o local." }, 400);
+    const caixas = await lerJSON(env, `eq:caixas:${planoId}`);
+    const c = caixas && caixas[localId];
+    if (!c) return json({ error: "Caixa não encontrada." }, 404);
+    const em = new Date().toISOString();
+    if (b.nota) {
+      if (!c.faltas) return json({ error: "Já não há nota de falta." }, 404);
+      c.faltas = "";
+    } else {
+      const chave = `${txt(b.maquina, 20)}|${txt(b.produto, 200)}`;
+      if (!c.emFalta || !c.emFalta[chave]) return json({ error: "Essa falta já não existe (talvez o Vasco já a tenha corrigido)." }, 404);
+      delete c.emFalta[chave];
+      c.itens = c.itens || {}; c.itens[chave] = 1;
+      c.corrigidas = [...(c.corrigidas || []), { chave, motivo: txt(b.motivo, 80) || "erro de contagem", por: "Admin", em }].slice(-30);
+      await registarLog(env, { quem: "Admin", utilizador: "admin", tipo: "falta", localId, texto: `falta retirada (${txt(b.motivo, 80) || "erro de contagem"}): ${txt(b.produto, 120)}` });
+    }
+    await env.HISTORY_KV.put(`eq:caixas:${planoId}`, JSON.stringify(caixas), { expirationTtl: VISITA_TTL_S });
+    return json({ ok: true });
   }
 
   if (recurso === "visitas") {

@@ -736,7 +736,7 @@
       avisoRapido(`⚠️ Falta registada: ${it.produto} — faltam ${it.aLevar - pus}. Já aparece no admin.`);
     }, {
       dica: (pus) => pus >= it.aLevar ? '<span style="color:var(--negative);">Isto não é falta (puseste tudo)</span>' : `→ ficam a faltar <span style="color:var(--negative);">${it.aLevar - pus}</span>`,
-      ...(atual ? { texto: 'Afinal havia tudo (tirar a falta)', acao: async () => { const r = await enviar(url, 'PUT', { item: chave, feito: true }); pl.caixas = r.caixas; renderTudo(); } } : {}),
+      ...(atual ? { texto: 'Foi erro de contagem — afinal havia (tirar a falta)', acao: async () => { const r = await enviar(url, 'PUT', { item: chave, feito: true }); pl.caixas = r.caixas; renderTudo(); } } : {}),
     });
   }
 
