@@ -7582,11 +7582,17 @@
       <td data-label="Função"><select class="eq-perfil" data-user="${escapeHtml(u.utilizador)}" style="border:1px solid var(--line);border-radius:4px;padding:4px 6px;font-family:inherit;font-size:12.5px;">${Object.entries(EQ_PERFIL).map(([k, v]) => `<option value="${k}" ${u.perfil === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
       <td data-label="Último acesso">${u.ultimoAcesso ? demoDataHora(u.ultimoAcesso) : '<span style="color:var(--muted);">nunca entrou</span>'}</td>
       <td data-label="" style="white-space:nowrap;">
+        ${u.ativo ? `<button type="button" class="eq-vercomo" data-user="${escapeHtml(u.utilizador)}" title="Abre a app /reposicao tal como este utilizador a vê (só leitura, não regista nada)" style="${eqBtn}">👁 Ver como</button>` : ''}
         <button type="button" class="eq-novapass" data-user="${escapeHtml(u.utilizador)}" data-nome="${escapeHtml(u.nome)}" style="${eqBtn}">Nova password</button>
         <button type="button" class="eq-ativo" data-user="${escapeHtml(u.utilizador)}" data-ativo="${u.ativo ? '0' : '1'}" style="${eqBtn}">${u.ativo ? 'Desativar' : 'Ativar'}</button>
         <button type="button" class="eq-apagar" data-user="${escapeHtml(u.utilizador)}" style="${eqBtn}color:var(--negative);">Apagar</button>
       </td></tr>`).join('')}</tbody></table>`;
     wrap.querySelectorAll('.eq-perfil').forEach(sel => sel.onchange = async () => { try { await eqApi('utilizadores', 'PATCH', { utilizador: sel.dataset.user, perfil: sel.value }); await eqCarregarUsers(); eqRenderUsers(); } catch (err) { alert(err.message); } });
+    wrap.querySelectorAll('.eq-vercomo').forEach(b => b.onclick = async () => {
+      const janela = window.open('', '_blank'); // abre já (antes do pedido) para o browser não bloquear
+      try { const r = await eqApi('ver-como', 'POST', { utilizador: b.dataset.user }); if (janela) janela.location = r.url; else location.href = r.url; }
+      catch (err) { if (janela) janela.close(); alert(err.message); }
+    });
     wrap.querySelectorAll('.eq-ativo').forEach(b => b.onclick = async () => { try { await eqApi('utilizadores', 'PATCH', { utilizador: b.dataset.user, ativo: b.dataset.ativo === '1' }); await eqCarregarUsers(); eqRenderUsers(); } catch (err) { alert(err.message); } });
     wrap.querySelectorAll('.eq-apagar').forEach(b => b.onclick = async () => {
       if (!confirm(`Apagar o acesso "${b.dataset.user}"? As visitas e tarefas já registadas ficam.`)) return;
@@ -7998,7 +8004,7 @@
         })) });
       }
     }
-    for (const m of sc) for (const i of m.itens) obter(m.maquina).itens.push({ maquina: m.maquina, produto: i.produto, aLevar: i.qtd, precisava: i.qtd, stock: 0, capacidade: 0, canais: [], nota: 'Smartcake' });
+    for (const m of sc) for (const i of m.itens) obter(m.maquina).itens.push({ maquina: m.maquina, produto: i.produto, aLevar: i.qtd, precisava: i.qtd, stock: 0, capacidade: 0, canais: [], nota: 'Smartcake', smartcake: true });
     for (const el of document.querySelectorAll('.rota-cafe:checked')) obter(el.value);
     for (const f of frescos) { const r = rotaPorMatricula[f.maquina]; const id = r ? r.id : 'maq-' + f.maquina.toLowerCase(); if (paragens.has(id)) paragens.get(id).retirar.push(f); }
     let lista = [...paragens.values()];
