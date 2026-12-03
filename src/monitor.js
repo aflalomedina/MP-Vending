@@ -8,6 +8,7 @@
 // Salvaguardas: só entre as 10h e as 20h30 de Lisboa; no máximo 1 alerta por máquina por dia; se muitas máquinas
 // disparam ao mesmo tempo (falha de dados/Spotside, feriado) abre um único alerta geral em vez de dezenas.
 import { criarTicketAutomatico } from "./tickets.js";
+import { garantirTarefasCofre } from "./equipa.js";
 
 const CFG = {
   horaIni: 10 * 60, horaFim: 20 * 60 + 30,
@@ -180,4 +181,14 @@ export async function verificarMaquinas(env, queryCard, CARDS, { dry = false, fo
     await marcar(k);
   }
   return { ok: true, ...res, criados };
+}
+
+// Cofre cheio → tarefa "Levantar moedas" (card valor-cofre: MATRICULA_MAQUINA + sum)
+export async function verificarCofres(env, queryCard, CARDS, { dry = false } = {}) {
+  const r = await queryCard(env, CARDS["valor-cofre"]);
+  const cols = r.data.cols.map((c) => c.name);
+  const linhas = r.data.rows.map((row) => Object.fromEntries(cols.map((c, i) => [c, row[i]])))
+    .filter((x) => x.MATRICULA_MAQUINA && x.sum !== null && x.sum !== undefined && !EXCLUIDAS.has(x.MATRICULA_MAQUINA))
+    .map((x) => ({ maquina: x.MATRICULA_MAQUINA, valor: Number(x.sum) || 0 }));
+  return { linhas: dry ? linhas : undefined, ...(await garantirTarefasCofre(env, linhas, { dry })) };
 }

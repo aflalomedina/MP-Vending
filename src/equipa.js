@@ -661,6 +661,40 @@ export async function handleEquipa(request, env) {
   return servirAsset(request, env, url.pathname);
 }
 
+// ===== Tarefa automática: cofre cheio =====
+// Quando o cofre de uma máquina chega a LIMITE_COFRE_EUR, cria UMA tarefa "Levantar moedas" para a equipa (aparece ao ler o QR do local).
+// Só volta a criar depois de o cofre descer abaixo do limite (isto é, depois de as moedas serem levantadas).
+export const LIMITE_COFRE_EUR = 65;
+export const TITULO_COFRE = "Levantar moedas - Colocar na App on the Go";
+// linhas = [{ maquina, valor }]
+export async function garantirTarefasCofre(env, linhas, { dry = false } = {}) {
+  const locais = await carregarLocais(new Request("https://mpvending.pt/"), env);
+  const abertas = (await listarOrdens(env)).filter((o) => o.titulo === TITULO_COFRE && o.estado !== "Feita");
+  const criadas = [], jaTem = [], rearmadas = [];
+  for (const { maquina, valor } of linhas) {
+    const m = String(maquina || "").toUpperCase();
+    if (!MAQ_RE.test(m) || !Number.isFinite(valor)) continue;
+    const chave = `eq:cofre:${m}`;
+    if (valor < LIMITE_COFRE_EUR) {
+      if (await env.HISTORY_KV.get(chave)) { rearmadas.push(m); if (!dry) await env.HISTORY_KV.delete(chave); }
+      continue;
+    }
+    if ((await env.HISTORY_KV.get(chave)) || abertas.some((o) => o.maquina === m)) { jaTem.push(m); continue; }
+    const v = ordemValida({
+      titulo: TITULO_COFRE, tipo: "Tarefa", maquina: m, urgencia: "Média",
+      descricao: `O cofre desta máquina está com ${valor.toFixed(2).replace(".", ",")} € (limite: ${LIMITE_COFRE_EUR} €). Levantar as moedas e registar na app On the Go. (Tarefa criada automaticamente.)`,
+    }, locais);
+    if (v.erro) continue;
+    criadas.push({ maquina: m, valor });
+    if (dry) continue;
+    const o = { id: crypto.randomUUID(), ...v, estado: "Pendente", criadaEm: new Date().toISOString(), historico: [], automatica: true };
+    await env.HISTORY_KV.put(`eq:ordem:${o.id}`, JSON.stringify(o));
+    await env.HISTORY_KV.put(chave, "1");
+  }
+  if (!dry && criadas.length) await marcarMudanca(env);
+  return { criadas, jaTem, rearmadas };
+}
+
 // ===== API do admin (protegida pela password do admin): /api/equipa/<recurso> =====
 export async function handleEquipaAdmin(request, env) {
   const url = new URL(request.url);

@@ -535,7 +535,7 @@
           if (!chk || !(it.aLevar > 0)) return `<tr>${chk ? '<td></td>' : ''}${linha}${chk ? '<td></td>' : ''}</tr>`;
           const on = !!chk.marcados[it.maquina + '|' + it.produto];
           const idx = `${chk.pi}|${esc(p.localId)}|${p.itens.indexOf(it)}`;
-          return `<tr class="chk ${on ? 'on' : ''} ${f ? 'falta' : ''}" data-item="${idx}"><td class="cx">${f ? '⚠️' : on ? '✅' : '⬜'}</td>${linha}<td class="n"><button type="button" class="bfalta" data-falta="${idx}">Falta</button></td></tr>`;
+          return `<tr class="chk ${on ? 'on' : ''} ${f ? 'falta' : ''}" data-item="${idx}"><td class="cx">${f ? '⚠️' : on ? '✅' : '⬜'}</td>${linha}<td class="n"><button type="button" class="bfalta" data-falta="${idx}">${f ? 'Corrigir' : 'Falta'}</button></td></tr>`;
         }).join('')}</tbody></table>`;
     }
     for (const f of p.retirar || []) h += `<div class="sub" style="color:var(--negative);margin-top:6px;">Retirar (fora de validade): ${esc(f.produto)} · ${f.qtd} un. · máquina ${esc(f.maquina)} canal ${esc(f.canal)}</div>`;
