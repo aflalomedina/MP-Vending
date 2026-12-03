@@ -16,6 +16,7 @@ import { listarTickets, atualizarTicketPorEquipa, MAX_FOTOS } from "./tickets.js
 
 const COOKIE = "mpv_equipa";
 const SESSAO_S = 60 * 60 * 24 * 90; // 90 dias: o telemóvel do repositor fica sempre com sessão
+const PREVIEW_S = 60 * 60 * 2; // pré-visualização do admin ("ver como"): 2 horas, só leitura
 const MAX_FALHAS = 10;
 export const PERFIS = ["repositor", "preparador", "ambos"];
 const ORDEM_TIPOS = ["Ordem", "Tarefa", "Limpeza", "Manutenção"];
@@ -195,7 +196,7 @@ async function sessaoValida(request, env) {
   if (!u || u.ativo === false) return null; // apagado ou desativado no admin → perde o acesso logo
   // password nova, desativação ou acesso recriado terminam as sessões abertas antes disso (ex.: telemóvel perdido)
   if (u.sessoesDesde && (s.criadaEm || 0) < u.sessoesDesde) return null;
-  return { token, utilizador: s.utilizador, nome: u.nome || s.utilizador, perfil: PERFIS.includes(u.perfil) ? u.perfil : "repositor" };
+  return { token, utilizador: s.utilizador, nome: u.nome || s.utilizador, perfil: PERFIS.includes(u.perfil) ? u.perfil : "repositor", leitura: !!s.leitura };
 }
 
 async function handleLogin(request, env) {
@@ -464,7 +465,9 @@ async function handleApiEquipa(request, env, s, caminho) {
   const metodo = request.method;
   const corpo = async () => { try { return await request.json(); } catch { return null; } };
 
-  if (caminho === "sessao") return json({ utilizador: s.utilizador, nome: s.nome, perfil: s.perfil });
+  if (caminho === "sessao") return json({ utilizador: s.utilizador, nome: s.nome, perfil: s.perfil, leitura: !!s.leitura });
+  // pré-visualização do admin ("ver como"): vê tudo o que o utilizador vê, mas não regista nada em nome dele
+  if (s.leitura && metodo !== "GET") return json({ error: "Modo de pré-visualização: só leitura (não regista nada)." }, 403);
 
   if (caminho === "dia" && metodo === "GET") {
     const data = DATA_RE.test(url.searchParams.get("data") || "") ? url.searchParams.get("data") : dataLisboa();
@@ -627,6 +630,13 @@ export async function handleEquipa(request, env) {
   if (p === "/reposicao" || (url.pathname !== p && request.method === "GET")) return redirect((p === "/reposicao" ? "/reposicao/" : p) + url.search);
 
   if (p === "/reposicao/entrar" && request.method === "POST") return handleLogin(request, env);
+  // "ver como": o admin cria uma sessão só de leitura para um utilizador (POST /api/equipa/ver-como) e abre /reposicao/ver?t=<token>
+  if (p === "/reposicao/ver" && request.method === "GET") {
+    const t = url.searchParams.get("t") || "";
+    const sv = /^[a-f0-9]{64}$/.test(t) ? await lerJSON(env, `eq:sessao:${t}`) : null;
+    if (!sv || !sv.leitura || Date.now() > sv.expiraEm) return redirect("/reposicao/");
+    return redirect("/reposicao/", { "Set-Cookie": `${COOKIE}=${t}; Path=/reposicao; Max-Age=${PREVIEW_S}; HttpOnly; Secure; SameSite=Lax` });
+  }
   if (p === "/reposicao/sair") {
     const token = lerCookie(request, COOKIE);
     if (token && /^[a-f0-9]{64}$/.test(token)) await env.HISTORY_KV.delete(`eq:sessao:${token}`);
@@ -665,6 +675,16 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
   const metodo = request.method;
   const corpo = async () => { try { return await request.json(); } catch { return null; } };
   const locais = await carregarLocais(request, env);
+
+  if (recurso === "ver-como" && metodo === "POST") {
+    const b = (await corpo()) || {};
+    const utilizador = normUser(b.utilizador);
+    const u = utilizador ? await lerJSON(env, `eq:user:${utilizador}`) : null;
+    if (!u) return json({ error: "Utilizador desconhecido." }, 404);
+    const token = aleatorio(32);
+    await env.HISTORY_KV.put(`eq:sessao:${token}`, JSON.stringify({ utilizador, criadaEm: Date.now(), expiraEm: Date.now() + PREVIEW_S * 1000, leitura: true }), { expirationTtl: PREVIEW_S });
+    return json({ ok: true, url: `/reposicao/ver?t=${token}`, nome: u.nome });
+  }
 
   if (recurso === "utilizadores") {
     if (metodo === "GET") {
@@ -801,11 +821,12 @@ async function handleEquipaAdminInterno(request, env, url, recurso) {
           chegada: txt(x.chegada, 5), tempoPrevisto: num(x.tempoPrevisto),
           maquinas: (Array.isArray(x.maquinas) ? x.maquinas : []).filter((m) => MAQ_RE.test(m)).slice(0, 8),
           nivel: txt(x.nivel, 40),
-          itens: (Array.isArray(x.itens) ? x.itens : []).slice(0, 80).map((it) => ({
+          itens: (Array.isArray(x.itens) ? x.itens : []).slice(0, 200).map((it) => ({
             maquina: MAQ_RE.test(it.maquina || "") ? it.maquina : "", produto: txt(it.produto, 120),
             aLevar: Math.max(0, Math.round(Number(it.aLevar) || 0)), precisava: Math.max(0, Math.round(Number(it.precisava) || 0)),
             stock: Math.round(Number(it.stock) || 0), capacidade: Math.round(Number(it.capacidade) || 0),
             canais: (Array.isArray(it.canais) ? it.canais : []).map((c) => txt(c, 10)).slice(0, 12), nota: txt(it.nota, 200),
+            smartcake: !!it.smartcake || it.nota === "Smartcake",
           })),
           trocas: (Array.isArray(x.trocas) ? x.trocas : []).slice(0, 4).map((t) => ({
             maquina: MAQ_RE.test(t.maquina || "") ? t.maquina : "", feita: !!t.feita,

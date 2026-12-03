@@ -506,14 +506,32 @@
   }
   // chk = { pi, marcados } → na preparação das caixas cada produto tem um ✅ para marcar quando vai para a cesta
   // emFalta = { "maquina|produto": { pus, precisava } } — produtos que não havia no armazém (reportados por quem fez a caixa)
+  const ehSC = (it) => it.smartcake || it.nota === 'Smartcake';
+  // Smartcake: divisão por máquina de todo o plano (produto × máquina), para quem prepara e para quem repõe
+  function htmlSmartcake(pl) {
+    const maqs = [], prods = {};
+    for (const p of pl.paragens) for (const it of p.itens) {
+      if (!ehSC(it) || !(it.aLevar > 0)) continue;
+      if (!maqs.includes(it.maquina)) maqs.push(it.maquina);
+      (prods[it.produto] = prods[it.produto] || {})[it.maquina] = (prods[it.produto][it.maquina] || 0) + it.aLevar;
+    }
+    if (!maqs.length) return '';
+    maqs.sort();
+    const nomes = Object.keys(prods).sort();
+    const tot = (m) => nomes.reduce((s, n) => s + (prods[n][m] || 0), 0);
+    return `<div style="margin-top:10px;border-left:4px solid #c2791c;padding-left:10px;"><div class="maqtit">🥐 Smartcake — divisão por máquina</div>
+      <table><thead><tr><th>Produto</th>${maqs.map((m) => `<th class="n">${esc(m)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${
+        nomes.map((n) => `<tr><td>${esc(n)}</td>${maqs.map((m) => `<td class="n">${prods[n][m] || '–'}</td>`).join('')}<td class="n"><b>${maqs.reduce((s, m) => s + (prods[n][m] || 0), 0)}</b></td></tr>`).join('')}
+        <tr><td><b>Total</b></td>${maqs.map((m) => `<td class="n"><b>${tot(m)}</b></td>`).join('')}<td class="n"><b>${maqs.reduce((s, m) => s + tot(m), 0)}</b></td></tr></tbody></table></div>`;
+  }
   function htmlItens(p, chk, emFalta) {
     let h = '';
     emFalta = emFalta || {};
     for (const [m, lista] of itensPorMaquina(p.itens)) {
-      h += `<div class="maqtit">Máquina ${esc(m)}</div><table><thead><tr>${chk ? '<th></th>' : ''}<th>Produto</th><th>Canais</th><th class="n">Levar</th>${chk ? '<th></th>' : ''}</tr></thead><tbody>${
-        lista.map((it) => {
+      h += `<div class="maqtit">Máquina ${esc(m)}${lista.some(ehSC) ? ' · 🥐 inclui Smartcake' : ''}</div><table><thead><tr>${chk ? '<th></th>' : ''}<th>Produto</th><th>Canais</th><th class="n">Levar</th>${chk ? '<th></th>' : ''}</tr></thead><tbody>${
+        [...lista.filter((it) => !ehSC(it)), ...lista.filter(ehSC)].map((it) => {
           const f = emFalta[it.maquina + '|' + it.produto];
-          const linha = `<td>${esc(it.produto)}${it.nota ? `<div class="sub" style="font-size:11.5px;">${esc(it.nota)}</div>` : ''}${f ? `<div class="faltaInfo">⚠️ em falta no armazém: ${f.pus ? 'só ' + f.pus + ' de ' + f.precisava : 'não havia'}</div>` : ''}</td><td>${esc(it.canais.join(', ') || '—')}</td><td class="levar">${f ? f.pus : it.aLevar}</td>`;
+          const linha = `<td>${ehSC(it) ? '🥐 ' : ''}${esc(it.produto)}${it.nota ? `<div class="sub" style="font-size:11.5px;">${esc(it.nota)}</div>` : ''}${f ? `<div class="faltaInfo">⚠️ em falta no armazém: ${f.pus ? 'só ' + f.pus + ' de ' + f.precisava : 'não havia'}</div>` : ''}</td><td>${esc(it.canais.join(', ') || '—')}</td><td class="levar">${f ? f.pus : it.aLevar}</td>`;
           if (!chk || !(it.aLevar > 0)) return `<tr>${chk ? '<td></td>' : ''}${linha}${chk ? '<td></td>' : ''}</tr>`;
           const on = !!chk.marcados[it.maquina + '|' + it.produto];
           const idx = `${chk.pi}|${esc(p.localId)}|${p.itens.indexOf(it)}`;
@@ -543,6 +561,7 @@
         <div class="sub">${pl.responsavelNome ? 'Repositor: <b>' + esc(pl.responsavelNome) + '</b> · ' : ''}${pl.paragens.length} paragens${pl.saida ? ' · saída ' + esc(pl.saida) : ''}${pl.fim ? ' · fim previsto ' + esc(pl.fim) : ''}${pl.km ? ' · ' + Math.round(pl.km) + ' km' : ''}</div>
         <div class="etiquetas"><span class="badge ${feitas === pl.paragens.length ? 'ok' : ''}">${feitas}/${pl.paragens.length} visitados</span><span class="badge ${prontas === pl.paragens.length ? 'ok' : 'curso'}">${prontas}/${pl.paragens.length} caixas prontas</span></div>
         ${pl.nota ? `<div class="desc" style="margin-top:8px;font-size:13.5px;background:var(--soft);padding:8px 10px;border-radius:6px;">📝 ${esc(pl.nota)}</div>` : ''}
+        ${htmlSmartcake(pl)}
         ${pl === planos[0] ? htmlBotaoRota('rota') : ''}
         ${pl.mapsLinks && pl.mapsLinks.length ? `<div class="botoes">${pl.mapsLinks.map((l, i) => `<a class="btn laranja" href="${esc(l)}" target="_blank" rel="noopener">🗺️ Rota no Google Maps${pl.mapsLinks.length > 1 ? ' (' + (i + 1) + ')' : ''}</a>`).join('')}</div>` : ''}
       </div>` + pl.paragens.map((p) => {
@@ -587,6 +606,7 @@
         <div class="sub">${pl.responsavelNome ? 'Para ' + esc(pl.responsavelNome) + ' · ' : ''}${prontas} de ${pl.paragens.length} caixas prontas</div>
         <div class="progresso"><div style="width:${pct}%"></div></div>
         ${pl.nota ? `<div style="margin-top:8px;font-size:13.5px;background:var(--soft);padding:8px 10px;border-radius:6px;">📝 ${esc(pl.nota)}</div>` : ''}
+        ${htmlSmartcake(pl)}
         <details data-k="carga-${esc(pl.id)}"><summary>Carga total do armazém 7 (${pl.resumo.length} produtos)</summary>
           <table><thead><tr><th>Produto</th><th class="n">Locais</th><th class="n">Total</th></tr></thead><tbody>${pl.resumo.map((r) => `<tr><td>${esc(r.produto)}</td><td class="n">${r.locais}</td><td class="levar">${r.total}</td></tr>`).join('')}</tbody></table>
           ${pl.faltas.length ? `<div class="maqtit" style="color:var(--negative);">Não há no armazém 7 (não vai)</div><table><tbody>${pl.faltas.map((f) => `<tr><td>${esc(f.produto)}</td><td class="n">faltam ${f.falta}${f.arm3 ? ' · há ' + f.arm3 + ' no arm. 3' : ''}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -844,6 +864,12 @@
   async function iniciar() {
     try { eu = await api('sessao'); } catch (err) { mostrarErro(err); return; }
     $('ola').textContent = 'Olá, ' + eu.nome.split(' ')[0];
+    if (eu.leitura) {
+      const b = document.createElement('div');
+      b.style.cssText = 'background:#fff4cc;color:#6b4e00;font-size:12.5px;padding:6px 12px;text-align:center;border-bottom:1px solid #ecd58a;';
+      b.innerHTML = '👁 Pré-visualização como <b>' + esc(eu.nome) + '</b> — só leitura, não regista nada. <a href="/reposicao/sair" style="color:inherit;">Terminar</a>';
+      $('topo').insertBefore(b, $('topo').firstChild);
+    }
     document.documentElement.style.setProperty('--topo', ($('topo').offsetHeight + 8) + 'px');
     if (eu.perfil === 'repositor') $('navCaixas').style.display = 'none';
     // quem prepara as caixas à tarde vê logo o dia seguinte
