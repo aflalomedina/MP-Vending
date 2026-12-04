@@ -1,19 +1,25 @@
 // ===== Monitor automático de máquinas (cron de 30 em 30 min) =====
-// Deteta máquinas que deixaram de vender (ou vendem muito abaixo do normal) e abre um ticket "alerta automático"
-// (com email, se o Resend estiver configurado). O "normal" de cada máquina vem do histórico diário guardado na KV
-// (snapshot:<data>): mediana dos últimos dias da mesma semana e distribuição média das vendas ao longo do dia.
-//   Regra 1 — silêncio: nº de vendas esperado desde a última venda (ou desde o início do dia) >= LIMITE_SILENCIO
-//             (≈ 3 % de probabilidade de ser acaso) e pelo menos MIN_SILENCIO_MIN minutos sem vender.
-//   Regra 2 — faturação baixa: depois das 14h, menos de 35 % do esperado até agora (esperado >= 6 €).
-// Salvaguardas: só entre as 10h e as 20h30 de Lisboa; no máximo 1 alerta por máquina por dia; se muitas máquinas
-// disparam ao mesmo tempo (falha de dados/Spotside, feriado) abre um único alerta geral em vez de dezenas.
-import { criarTicketAutomatico } from "./tickets.js";
-import { garantirTarefasCofre } from "./equipa.js";
+// Abre um ticket "alerta automático" (com email, se o Resend estiver configurado) quando uma máquina tem um problema provável.
+// Regras (tudo configurável em CFG):
+//   • Só funciona de segunda a sexta, das 8h às 18h (Lisboa), exceto feriados nacionais. Fora disto não há alertas.
+//   • Só conta tempo útil: as horas fora do horário (noites, fins de semana, feriados) não entram nas contagens.
+//   • Offline: alerta se a máquina estiver offline há mais de OFFLINE_UTIL_MIN minutos úteis seguidos (2 h).
+//   • Online sem vendas: alerta se estiver SEM_VENDAS_MIN minutos úteis sem vender (4 h) e se, pelo histórico, fossem de
+//     esperar pelo menos ESPERADO_MIN vendas nesse período (evita falsos alertas em máquinas lentas).
+//   • Faturação baixa: NÃO abre ticket; fica só como aviso no separador Máquinas (a partir das 15h, < 25 % do esperado).
+//   • Anti-repetição: 1 alerta por máquina por dia, nada se já houver um ticket aberto dessa máquina, e o alerta
+//     automático fica "Resolvido" sozinho quando a máquina volta a vender / a ficar online.
+//   • Se muitas máquinas disparam ao mesmo tempo (falha de dados/Spotside, feriado) abre-se um único alerta geral.
+// O "normal" de cada máquina vem do histórico diário guardado na KV (snapshot:<data>).
+import { criarTicketAutomatico, listarTickets, atualizarTicketPorEquipa } from "./tickets.js";
+import { garantirTarefasCofre, marcarMudanca } from "./equipa.js";
 
 const CFG = {
-  horaIni: 10 * 60, horaFim: 20 * 60 + 30,
-  limiteSilencio: 3.5, minSilencioMin: 90,
-  baixaDepoisDe: 14 * 60, baixaRacio: 0.35, baixaEsperadoMin: 6,
+  horaIni: 8 * 60, horaFim: 18 * 60,       // janela de funcionamento (Lisboa)
+  offlineUtilMin: 120,                      // offline há mais de 2 h úteis
+  semVendasMin: 240,                        // online sem vendas há 4 h úteis
+  esperadoMin: 3,                           // nº mínimo de vendas esperadas nesse período
+  avisoBaixaDepoisDe: 15 * 60, baixaRacio: 0.25, baixaEsperadoMin: 10,   // só aviso, sem ticket
   minVendasDia: 6,        // máquinas que vendem menos que isto por dia (típico) não são monitorizadas
   minAmostras: 3,         // dias comparáveis precisos para haver "normal"
   fracGeral: 0.6, minGeral: 4,
@@ -27,6 +33,34 @@ export function lisboaAgora(d = new Date()) {
   return { data: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute), dow: p.weekday };
 }
 function diaSemana(data) { return new Date(data + "T12:00:00Z").getUTCDay(); }
+
+// ----- calendário: dias úteis (seg–sex, sem feriados nacionais) e tempo útil -----
+function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return Date.UTC(ano, mes - 1, dia, 12);
+}
+const somaDias = (data, n) => new Date(new Date(data + "T12:00:00Z").getTime() + n * 86400000).toISOString().slice(0, 10);
+export function eFeriado(data) {
+  const ano = Number(data.slice(0, 4)), md = data.slice(5);
+  if (["01-01", "04-25", "05-01", "06-10", "08-15", "10-05", "11-01", "12-01", "12-08", "12-25"].includes(md)) return true;
+  const p = new Date(pascoa(ano)).toISOString().slice(0, 10);
+  return data === somaDias(p, -2) || data === p || data === somaDias(p, 60); // Sexta-feira Santa, Páscoa, Corpo de Deus
+}
+export function eDiaUtil(data) { const d = diaSemana(data); return d >= 1 && d <= 5 && !eFeriado(data); }
+// minutos de funcionamento (dias úteis, 8h–18h) entre dois instantes
+export function minutosUteis(de, ate, cfg = CFG) {
+  const a = lisboaAgora(new Date(de)), b = lisboaAgora(new Date(ate));
+  let tot = 0;
+  for (let dia = a.data, n = 0; dia <= b.data && n < 400; dia = somaDias(dia, 1), n++) {
+    if (!eDiaUtil(dia)) continue;
+    const ini = dia === a.data ? a.min : 0, fim = dia === b.data ? b.min : 1440;
+    tot += Math.max(0, Math.min(fim, cfg.horaFim) - Math.max(ini, cfg.horaIni));
+  }
+  return tot;
+}
 function mediana(a) { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; }
 
 // minutos desde a meia-noite (Lisboa) de uma venda; sale_at sem fuso já é hora de Portugal
@@ -81,8 +115,9 @@ export function fracaoDia(perfil, min) {
   return f;
 }
 
-// linhas = linhas do card vendas-diarias (já em objetos); online = { matricula: true/false } ou null
-export function analisar({ linhas, online, base, agora }) {
+// linhas = linhas do card vendas-diarias (já em objetos); online = { matricula: true/false } ou null;
+// offlineUteis = { matricula: minutos úteis offline seguidos }
+export function analisar({ linhas, online, base, agora, offlineUteis = {} }) {
   const F = (m) => fracaoDia(base.perfil, m);
   const ult = {}, receita = {};
   for (const r of linhas) {
@@ -93,28 +128,35 @@ export function analisar({ linhas, online, base, agora }) {
     receita[mat] = (receita[mat] || 0) + v;
   }
   const monitorizadas = Object.entries(base.maquinas).filter(([, b]) => b.qtd >= CFG.minVendasDia);
-  const alertas = [];
+  const alertas = [], avisos = [];
+  const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const dur = (m) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
   for (const [mat, b] of monitorizadas) {
     const estado = online ? online[mat] : undefined;
+    if (estado === false) {
+      const off = offlineUteis[mat] || 0;
+      if (off > CFG.offlineUtilMin) alertas.push({ maquina: mat, regra: "offline", online: false,
+        texto: `Máquina ${mat} offline há ${dur(off)} de horário de funcionamento (limite ${dur(CFG.offlineUtilMin)}). Confirmar ligação/alimentação e estado da máquina.` });
+      continue;
+    }
     const fAgora = F(agora.min);
-    const desde = ult[mat] != null ? ult[mat] : 0;
+    const desde = Math.max(ult[mat] != null ? ult[mat] : 0, CFG.horaIni);
+    const parado = agora.min - desde;
     const esperadoVendas = b.qtd * Math.max(0, fAgora - F(desde));
-    const parado = agora.min - (ult[mat] != null ? ult[mat] : 0);
-    const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-    if (esperadoVendas >= CFG.limiteSilencio && (ult[mat] == null || parado >= CFG.minSilencioMin)) {
+    if (parado >= CFG.semVendasMin && esperadoVendas >= CFG.esperadoMin) {
       alertas.push({ maquina: mat, regra: "silencio", online: estado,
-        texto: `Máquina ${mat}${estado === false ? " (offline)" : estado === true ? " (online)" : ""} sem vendas ${ult[mat] != null ? `desde as ${fmt(ult[mat])} (há ${Math.floor(parado / 60)}h${String(parado % 60).padStart(2, "0")})` : "hoje"}; era de esperar cerca de ${Math.round(esperadoVendas)} vendas neste período. Confirmar o estado da máquina (leitor de cartões, moedas, ligação, avaria).` });
+        texto: `Máquina ${mat}${estado === true ? " (online)" : ""} sem vendas ${ult[mat] != null ? `desde as ${fmt(ult[mat])}` : "hoje"} (${dur(parado)} de horário de funcionamento); era de esperar cerca de ${Math.round(esperadoVendas)} vendas neste período. Confirmar o estado da máquina (leitor de cartões, moedas, ligação, avaria).` });
       continue;
     }
     const esperadoRec = b.receita * fAgora;
-    if (agora.min >= CFG.baixaDepoisDe && esperadoRec >= CFG.baixaEsperadoMin && (receita[mat] || 0) < CFG.baixaRacio * esperadoRec) {
-      alertas.push({ maquina: mat, regra: "baixa", online: estado,
-        texto: `Máquina ${mat}: faturação de hoje ${(receita[mat] || 0).toFixed(2)} € contra cerca de ${esperadoRec.toFixed(2)} € esperados a esta hora (${Math.round(((receita[mat] || 0) / esperadoRec) * 100)} %). Confirmar se a máquina está a vender normalmente.` });
+    if (agora.min >= CFG.avisoBaixaDepoisDe && esperadoRec >= CFG.baixaEsperadoMin && (receita[mat] || 0) < CFG.baixaRacio * esperadoRec) {
+      avisos.push({ maquina: mat, regra: "baixa", pct: Math.round(((receita[mat] || 0) / esperadoRec) * 100),
+        texto: `Faturação de hoje ${(receita[mat] || 0).toFixed(2)} € contra cerca de ${esperadoRec.toFixed(2)} € esperados (${Math.round(((receita[mat] || 0) / esperadoRec) * 100)} %)` });
     }
   }
   // sinal de falha geral (dados parados, feriado…): muitas máquinas disparam ao mesmo tempo
   const geral = alertas.length >= Math.max(CFG.minGeral, Math.ceil(CFG.fracGeral * monitorizadas.length));
-  return { monitorizadas: monitorizadas.length, alertas, geral };
+  return { monitorizadas: monitorizadas.length, alertas, avisos, geral, ultimaVenda: ult };
 }
 
 function lerOnline(payload) {
@@ -142,10 +184,34 @@ async function carregarSnapshots(env) {
   return out;
 }
 
+const NOTA_LIMPEZA = "Limpo automaticamente: não cumpre as novas regras (seg–sex 8h–18h, offline > 2 h, sem vendas > 4 h).";
+const CHAVE_LIMPEZA = "monitor:limpeza:regras-v2";
+
+// Fecha ("Resolvido") os tickets automáticos abertos que já não se justificam. `validos` = matrículas (ou "") que continuam a justificar alerta.
+export async function limparAlertasAutomaticos(env, validos = new Set(), nota = NOTA_LIMPEZA) {
+  const fechados = [];
+  for (const t of await listarTickets(env)) {
+    if (!t.automatico || t.estado === "Resolvido") continue;
+    if (validos.has(t.maquinaId || "")) continue;
+    if (await atualizarTicketPorEquipa(env, t.id, { estado: "Resolvido", nota }, "Monitor")) fechados.push(t.numero);
+  }
+  if (fechados.length) await marcarMudanca(env);
+  return fechados;
+}
+
 // queryCard e CARDS vêm do worker (evita dependência circular)
 export async function verificarMaquinas(env, queryCard, CARDS, { dry = false, forcar = false } = {}) {
   const agora = lisboaAgora();
-  if (!forcar && (agora.min < CFG.horaIni || agora.min > CFG.horaFim)) return { ok: false, motivo: `fora do horário (${agora.data} ${agora.min} min)` };
+  const dentro = eDiaUtil(agora.data) && agora.min >= CFG.horaIni && agora.min <= CFG.horaFim;
+  if (!forcar && !dentro) {
+    // 1.ª execução depois da mudança de regras: fora do horário nenhum alerta se justifica → limpa os existentes
+    if (!dry && !(await env.HISTORY_KV.get(CHAVE_LIMPEZA))) {
+      const fechados = await limparAlertasAutomaticos(env);
+      await env.HISTORY_KV.put(CHAVE_LIMPEZA, new Date().toISOString());
+      return { ok: false, motivo: `fora do horário (${agora.data} ${agora.min} min)`, limpeza: fechados };
+    }
+    return { ok: false, motivo: `fora do horário (${agora.data} ${agora.min} min)` };
+  }
   let base;
   const chaveBase = `monitor:base:${agora.data}`;
   try { const raw = await env.HISTORY_KV.get(chaveBase); if (raw) base = JSON.parse(raw); } catch {}
@@ -159,28 +225,65 @@ export async function verificarMaquinas(env, queryCard, CARDS, { dry = false, fo
   const linhas = vendas.data.rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, r[i]])));
   let online = null;
   try { online = lerOnline(await queryCard(env, CARDS["maquinas-online"])); } catch {}
-  const res = analisar({ linhas, online, base, agora });
-  if (dry) return { ok: true, dry: true, agora, ...res };
 
-  const criados = [];
+  // há quanto tempo (útil) está cada máquina offline — estado guardado na KV entre execuções
+  const agoraISO = new Date().toISOString();
+  let offDesde = {};
+  try { offDesde = JSON.parse((await env.HISTORY_KV.get("monitor:offline")) || "{}"); } catch {}
+  const novoOff = {}, offlineUteis = {};
+  if (online) for (const [m, est] of Object.entries(online)) {
+    if (est !== false) continue;
+    novoOff[m] = offDesde[m] || agoraISO;
+    offlineUteis[m] = minutosUteis(novoOff[m], agoraISO);
+  }
+  const res = analisar({ linhas, online, base, agora, offlineUteis });
+  if (dry) return { ok: true, dry: true, agora, offlineUteis, ...res, ultimaVenda: undefined };
+
+  if (online) await env.HISTORY_KV.put("monitor:offline", JSON.stringify(novoOff), { expirationTtl: 172800 });
+  await env.HISTORY_KV.put("monitor:avisos", JSON.stringify({ data: agora.data, em: agoraISO, avisos: res.avisos }), { expirationTtl: 172800 });
+
+  const tickets = await listarTickets(env);
+  const matDe = (t) => t.maquinaId || ((/(\d{3}(?:-S)?)/.exec(t.maquina || "") || [])[1]) || "";
+  const criados = [], resolvidos = [];
+
+  // 1) fecha sozinho os alertas automáticos de hoje (ou de dias anteriores) cuja máquina já recuperou
+  for (const t of tickets) {
+    if (!t.automatico || t.estado !== "Novo" || !t.maquinaId) continue;
+    const voltouVender = res.ultimaVenda[t.maquinaId] != null && (t.criadoEm.slice(0, 10) < agora.data || res.ultimaVenda[t.maquinaId] > lisboaAgora(new Date(t.criadoEm)).min);
+    const voltouOnline = online && online[t.maquinaId] === true;
+    const recuperou = t.regra === "offline" ? voltouOnline : (t.regra === "silencio" ? voltouVender : false);
+    if (recuperou && await atualizarTicketPorEquipa(env, t.id, { estado: "Resolvido", nota: t.regra === "offline" ? "Voltou a ficar online (automático)." : "Voltou a vender (automático)." }, "Monitor")) { resolvidos.push(t.numero); t.estado = "Resolvido"; }
+  }
+  if (resolvidos.length) await marcarMudanca(env);
+
+  // 2) limpeza única dos alertas antigos que não cumprem as regras novas
+  if (!(await env.HISTORY_KV.get(CHAVE_LIMPEZA))) {
+    const validos = new Set(res.geral ? [""] : res.alertas.map((a) => a.maquina));
+    res.limpeza = await limparAlertasAutomaticos(env, validos);
+    await env.HISTORY_KV.put(CHAVE_LIMPEZA, agoraISO);
+    for (const t of tickets) if (t.automatico && !validos.has(t.maquinaId || "")) t.estado = "Resolvido";
+  }
+
+  const abertas = new Set(tickets.filter((t) => t.estado !== "Resolvido").map(matDe).filter(Boolean));
   const jaAvisada = async (k) => !!(await env.HISTORY_KV.get(k));
   const marcar = (k) => env.HISTORY_KV.put(k, "1", { expirationTtl: 172800 });
   if (res.geral) {
     const k = `alerta:${agora.data}:geral`;
-    if (!(await jaAvisada(k))) {
+    const geralAberto = tickets.some((t) => t.automatico && t.estado !== "Resolvido" && !t.maquinaId);
+    if (!(await jaAvisada(k)) && !geralAberto) {
       const lista = res.alertas.map((a) => a.maquina).join(", ");
-      criados.push(await criarTicketAutomatico(env, { maquinaId: "", descricao: `${res.alertas.length} de ${res.monitorizadas} máquinas sem vendas ou abaixo do normal ao mesmo tempo (${lista}). Pode ser falha geral de dados/Spotside, feriado ou problema de rede — confirmar antes de ver máquina a máquina.` }));
+      criados.push(await criarTicketAutomatico(env, { maquinaId: "", regra: "geral", descricao: `${res.alertas.length} de ${res.monitorizadas} máquinas offline ou sem vendas ao mesmo tempo (${lista}). Pode ser falha geral de dados/Spotside ou problema de rede — confirmar antes de ver máquina a máquina.` }));
       await marcar(k);
     }
-    return { ok: true, ...res, criados };
+    return { ok: true, ...res, ultimaVenda: undefined, criados, resolvidos };
   }
   for (const a of res.alertas) {
     const k = `alerta:${agora.data}:${a.maquina}`;
-    if (await jaAvisada(k)) continue;
-    criados.push(await criarTicketAutomatico(env, { maquinaId: a.maquina, descricao: a.texto }));
+    if (await jaAvisada(k) || abertas.has(a.maquina)) continue;
+    criados.push(await criarTicketAutomatico(env, { maquinaId: a.maquina, regra: a.regra, descricao: a.texto }));
     await marcar(k);
   }
-  return { ok: true, ...res, criados };
+  return { ok: true, ...res, ultimaVenda: undefined, criados, resolvidos };
 }
 
 // Cofre cheio → tarefa "Levantar moedas" (card valor-cofre: MATRICULA_MAQUINA + sum)
