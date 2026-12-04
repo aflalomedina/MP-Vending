@@ -3,6 +3,7 @@ import { handleTicketPublico, handleTickets } from "./tickets.js";
 import { verificarMaquinas, verificarCofres, verificarCopos, limparAlertasAutomaticos, lerOnline } from "./monitor.js";
 import { handleFaturaPublica, handleFaturas } from "./faturas.js";
 import { handleDados, gravarVendas, gravarLeituras, linhasDeMetabase, dadosAtivos } from "./dados.js";
+import { handlePergunta } from "./pergunta.js";
 import { handleEquipa, handleEquipaAdmin, marcarMudanca } from "./equipa.js";
 
 // ===== Autenticação simples (HTTP Basic) para /admin e /api =====
@@ -1087,6 +1088,10 @@ async function tratarPedido(request, env, ctx, url) {
     }
 
     // /api/dados/* → base de dados histórica D1 (vendas linha a linha, leituras) — ver src/dados.js
+    if (url.pathname === "/api/dados-pergunta") {
+      try { return await handlePergunta(request, env); }
+      catch (err) { return jsonResponse({ erro: err.message }, 500); }
+    }
     if (url.pathname.startsWith("/api/dados/")) {
       try { return await handleDados(request, env, { canon: canonicalProdutoWorker }); }
       catch (err) { return jsonResponse({ error: err.message }, 500); }
