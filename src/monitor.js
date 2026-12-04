@@ -23,6 +23,7 @@ const CFG = {
   minVendasDia: 6,        // máquinas que vendem menos que isto por dia (típico) não são monitorizadas
   minAmostras: 3,         // dias comparáveis precisos para haver "normal"
   fracGeral: 0.6, minGeral: 4,
+  coposMin: 50,           // alerta quando o saldo de copos chega a 50 ou menos
 };
 const EXCLUIDAS = new Set(["005", "022"]);
 
@@ -294,4 +295,32 @@ export async function verificarCofres(env, queryCard, CARDS, { dry = false } = {
     .filter((x) => x.MATRICULA_MAQUINA && x.sum !== null && x.sum !== undefined && !EXCLUIDAS.has(x.MATRICULA_MAQUINA))
     .map((x) => ({ maquina: x.MATRICULA_MAQUINA, valor: Number(x.sum) || 0 }));
   return { linhas: dry ? linhas : undefined, ...(await garantirTarefasCofre(env, linhas, { dry })) };
+}
+
+// Copos: alerta (ticket automático) quando uma máquina de bebidas quentes chega a COPOS_MIN copos ou menos.
+// Fecha-se sozinho quando o saldo volta a subir (reposição). Só dentro do horário de funcionamento.
+export async function verificarCopos(env, queryCard, CARDS, { dry = false, forcar = false } = {}) {
+  const agora = lisboaAgora();
+  if (!forcar && !(eDiaUtil(agora.data) && agora.min >= CFG.horaIni && agora.min <= CFG.horaFim)) return { ok: false, motivo: "fora do horário" };
+  const r = await queryCard(env, CARDS["copos-maquinas"]);
+  const cols = r.data.cols.map((c) => c.name);
+  const linhas = r.data.rows.map((row) => Object.fromEntries(cols.map((c, i) => [c, row[i]])))
+    .filter((x) => x.MATRICULA_MAQUINA && Number(x.CAPACIDADE_DR) > 0 && !EXCLUIDAS.has(x.MATRICULA_MAQUINA))
+    .map((x) => ({ maquina: x.MATRICULA_MAQUINA, saldo: Number(x.SALDO_ATUAL) || 0, cap: Number(x.CAPACIDADE_DR) }));
+  const baixos = linhas.filter((l) => l.saldo <= CFG.coposMin);
+  if (dry) return { ok: true, dry: true, baixos, total: linhas.length };
+  const tickets = await listarTickets(env);
+  const criados = [], resolvidos = [];
+  for (const t of tickets) { // reposição feita → fecha
+    if (!t.automatico || t.regra !== "copos" || t.estado === "Resolvido") continue;
+    const l = linhas.find((x) => x.maquina === t.maquinaId);
+    if (l && l.saldo > CFG.coposMin && await atualizarTicketPorEquipa(env, t.id, { estado: "Resolvido", nota: `Copos repostos (${l.saldo}) — fechado automaticamente.` }, "Monitor")) resolvidos.push(t.numero);
+  }
+  if (resolvidos.length) await marcarMudanca(env);
+  const abertos = new Set(tickets.filter((t) => t.automatico && t.regra === "copos" && t.estado !== "Resolvido").map((t) => t.maquinaId));
+  for (const l of baixos) {
+    if (abertos.has(l.maquina)) continue;
+    criados.push(await criarTicketAutomatico(env, { maquinaId: l.maquina, regra: "copos", descricao: `Máquina ${l.maquina} com apenas ${l.saldo} copos (de ${l.cap}). Repor copos na próxima visita.` }));
+  }
+  return { ok: true, baixos, criados, resolvidos };
 }

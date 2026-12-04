@@ -1,6 +1,6 @@
 import { handleDemo, handleDemoAcessos } from "./demo.js";
 import { handleTicketPublico, handleTickets } from "./tickets.js";
-import { verificarMaquinas, verificarCofres, limparAlertasAutomaticos } from "./monitor.js";
+import { verificarMaquinas, verificarCofres, verificarCopos, limparAlertasAutomaticos } from "./monitor.js";
 import { handleFaturaPublica, handleFaturas } from "./faturas.js";
 import { handleEquipa, handleEquipaAdmin, marcarMudanca } from "./equipa.js";
 
@@ -949,6 +949,7 @@ export default {
     if (event.cron === "*/30 7-18 * * *") {
       ctx.waitUntil(verificarMaquinas(env, queryCard, CARDS).catch((err) => console.error("Monitor de máquinas falhou:", err.message)));
       ctx.waitUntil(verificarCofres(env, queryCard, CARDS).catch((err) => console.error("Cofres falhou:", err.message)));
+      ctx.waitUntil(verificarCopos(env, queryCard, CARDS).catch((err) => console.error("Copos falhou:", err.message)));
       return;
     }
     ctx.waitUntil(guardarResumoDiario(env, false).catch((err) => console.error("Resumo diário falhou:", err.message)));
@@ -1053,7 +1054,8 @@ async function tratarPedido(request, env, ctx, url) {
       try {
         const maquinas = await verificarMaquinas(env, queryCard, CARDS, { dry: true, forcar: url.searchParams.get("forcar") === "1" });
         const cofres = await verificarCofres(env, queryCard, CARDS, { dry: true }).catch((err) => ({ erro: err.message }));
-        return jsonResponse({ ...maquinas, cofres });
+        const copos = await verificarCopos(env, queryCard, CARDS, { dry: true, forcar: true }).catch((err) => ({ erro: err.message }));
+        return jsonResponse({ ...maquinas, cofres, copos });
       } catch (err) {
         return jsonResponse({ error: err.message }, 500);
       }
