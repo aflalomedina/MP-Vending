@@ -98,6 +98,12 @@ export async function gravarLeituras(env, leituras) {
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const csvCel = (v) => { const s = v == null ? "" : String(v); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export async function executarSelect(env, q, limite = 5000) {
+  q = String(q || "").trim().replace(/;+\s*$/, "");
+  if (!/^(select|with)\b/i.test(q) || PROIBIDO.test(q) || q.includes(";")) throw new Error("Só são aceites consultas SELECT.");
+  await garantirEsquema(env);
+  return (await env.DB.prepare(`SELECT * FROM (${q}) LIMIT ${limite}`).all()).results;
+}
 const PROIBIDO = /\b(insert|update|delete|drop|alter|create|replace|pragma|attach|detach|vacuum|reindex)\b/i;
 
 // /api/dados/…  (protegido pela password do admin)
