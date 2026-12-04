@@ -160,7 +160,7 @@ export function analisar({ linhas, online, base, agora, offlineUteis = {} }) {
   return { monitorizadas: monitorizadas.length, alertas, avisos, geral, ultimaVenda: ult };
 }
 
-function lerOnline(payload) {
+export function lerOnline(payload) {
   try {
     const cols = payload.data.cols.map((c) => c.name);
     const rows = payload.data.rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, r[i]])));

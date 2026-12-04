@@ -1,7 +1,8 @@
 import { handleDemo, handleDemoAcessos } from "./demo.js";
 import { handleTicketPublico, handleTickets } from "./tickets.js";
-import { verificarMaquinas, verificarCofres, verificarCopos, limparAlertasAutomaticos } from "./monitor.js";
+import { verificarMaquinas, verificarCofres, verificarCopos, limparAlertasAutomaticos, lerOnline } from "./monitor.js";
 import { handleFaturaPublica, handleFaturas } from "./faturas.js";
+import { handleDados, gravarVendas, gravarLeituras, linhasDeMetabase, dadosAtivos } from "./dados.js";
 import { handleEquipa, handleEquipaAdmin, marcarMudanca } from "./equipa.js";
 
 // ===== Autenticação simples (HTTP Basic) para /admin e /api =====
@@ -657,6 +658,17 @@ function calcularResumoDia(payload, data) {
     capturadoEm: new Date().toISOString(),
   };
 }
+// D1: de hora a hora grava as vendas do dia (idempotente) e o estado das máquinas (online, copos, cofre)
+async function guardarNaD1(env) {
+  const obj = (p) => p.data.rows.map((row) => Object.fromEntries(p.data.cols.map((c, i) => [c.name, row[i]])));
+  const vendas = obj(await queryCard(env, CARDS["vendas-diarias"]));
+  await gravarVendas(env, linhasDeMetabase(vendas), { canon: canonicalProdutoWorker });
+  const leituras = [];
+  try { for (const r of obj(await queryCard(env, CARDS["copos-maquinas"]))) if (r.MATRICULA_MAQUINA && r.SALDO_ATUAL != null) leituras.push({ maquina: r.MATRICULA_MAQUINA, tipo: "copos", valor: r.SALDO_ATUAL }); } catch {}
+  try { for (const r of obj(await queryCard(env, CARDS["valor-cofre"]))) if (r.MATRICULA_MAQUINA && r.sum != null) leituras.push({ maquina: r.MATRICULA_MAQUINA, tipo: "cofre", valor: r.sum }); } catch {}
+  try { const on = lerOnline(await queryCard(env, CARDS["maquinas-online"])); if (on) for (const [m, est] of Object.entries(on)) if (typeof est === "boolean") leituras.push({ maquina: m, tipo: "online", valor: est ? 1 : 0 }); } catch {}
+  await gravarLeituras(env, leituras);
+}
 async function guardarResumoDiario(env, forcar) {
   const agora = horaLisboa(new Date());
   // o cron corre às 22:55 e às 23:55 UTC (cobre hora de verão e de inverno); só grava quando em Lisboa são 23h
@@ -667,6 +679,7 @@ async function guardarResumoDiario(env, forcar) {
   let base = {};
   try { base = anterior ? JSON.parse(anterior) : {}; } catch { base = {}; }
   // mantém campos que só o admin calcula (porPontoVenda, porCategoria…) e substitui os números pelos do fim do dia
+  if (dadosAtivos(env)) await gravarVendas(env, linhasDeMetabase(vendas.data.rows.map((row) => Object.fromEntries(vendas.data.cols.map((c, i) => [c.name, row[i]])))), { canon: canonicalProdutoWorker }).catch((err) => console.error("D1 vendas falhou:", err.message));
   const final = { ...base, ...resumo };
   delete final.porPontoVenda; delete final.porCategoria; // recalculados no admin a partir de porMaquina
   await env.HISTORY_KV.put(`snapshot:${agora.data}`, JSON.stringify(final));
@@ -950,6 +963,7 @@ export default {
       ctx.waitUntil(verificarMaquinas(env, queryCard, CARDS).catch((err) => console.error("Monitor de máquinas falhou:", err.message)));
       ctx.waitUntil(verificarCofres(env, queryCard, CARDS).catch((err) => console.error("Cofres falhou:", err.message)));
       ctx.waitUntil(verificarCopos(env, queryCard, CARDS).catch((err) => console.error("Copos falhou:", err.message)));
+      if (dadosAtivos(env) && new Date().getUTCMinutes() < 30) ctx.waitUntil(guardarNaD1(env).catch((err) => console.error("D1 falhou:", err.message)));
       return;
     }
     ctx.waitUntil(guardarResumoDiario(env, false).catch((err) => console.error("Resumo diário falhou:", err.message)));
@@ -1069,6 +1083,12 @@ async function tratarPedido(request, env, ctx, url) {
     // POST /api/monitor-limpar → fecha todos os alertas automáticos abertos (limpeza manual)
     if (url.pathname === "/api/monitor-limpar" && request.method === "POST") {
       try { return jsonResponse({ fechados: await limparAlertasAutomaticos(env, new Set(), "Limpo manualmente.") }); }
+      catch (err) { return jsonResponse({ error: err.message }, 500); }
+    }
+
+    // /api/dados/* → base de dados histórica D1 (vendas linha a linha, leituras) — ver src/dados.js
+    if (url.pathname.startsWith("/api/dados/")) {
+      try { return await handleDados(request, env, { canon: canonicalProdutoWorker }); }
       catch (err) { return jsonResponse({ error: err.message }, 500); }
     }
 
