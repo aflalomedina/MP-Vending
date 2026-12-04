@@ -12,6 +12,9 @@
   "kv_namespaces": [
     { "binding": "HISTORY_KV", "id": "df59f2be482b493ca5f075ef1903a9e3" }
   ],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "mp-vending", "database_id": "85857bbb-8895-4829-910b-1cd0dba31af1" }
+  ],
   "assets": {
     "directory": "./",
     "binding": "ASSETS",

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dados históricos — MP Vending</title>
+<style>
+  :root { --ink:#0B1220; --muted:#5B6678; --line:#D2D9E3; --blue:#497FE5; --bg:#F5F7FB; --neg:#B3261E; --ok:#1E6B30; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--ink); color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; }
+  header a { color:#9db8f5; text-decoration:none; font-size:13px; }
+  main { max-width:1100px; margin:20px auto; padding:0 16px; display:grid; gap:16px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  h1 { margin:0; font-size:16px; } h2 { margin:0 0 4px; font-size:15px; } p.s { margin:0 0 12px; color:var(--muted); font-size:13px; }
+  label { font-size:12px; color:var(--muted); display:block; margin-bottom:3px; }
+  input, textarea, select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { width:100%; min-height:90px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px; }
+  button { font:inherit; font-weight:600; padding:8px 14px; border:0; border-radius:8px; background:var(--blue); color:#fff; cursor:pointer; }
+  button.sec { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  .linha { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+  .barra { height:8px; background:#E6EBF3; border-radius:6px; overflow:hidden; margin-top:10px; } .barra i { display:block; height:100%; width:0; background:var(--blue); transition:width .2s; }
+  .est { display:flex; flex-wrap:wrap; gap:22px; } .est b { font-size:18px; display:block; } .est span { color:var(--muted); font-size:12px; }
+  #msg, #impMsg { margin-top:8px; font-size:13px; } .erro { color:var(--neg); } .ok { color:var(--ok); }
+  .tab { overflow:auto; max-height:420px; margin-top:12px; border:1px solid var(--line); border-radius:8px; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; } th, td { padding:5px 9px; border-bottom:1px solid #EDF0F5; text-align:left; white-space:nowrap; }
+  th { position:sticky; top:0; background:#F0F3F9; } td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; } .chips button { padding:4px 10px; font-size:12px; font-weight:500; }
+</style>
+</head>
+<body>
+<header><h1>Dados históricos</h1><a href="/admin/">← Voltar ao admin</a></header>
+<main>
+  <section>
+    <h2>Estado da base de dados</h2>
+    <p class="s">Vendas linha a linha e leituras de hora a hora (online, copos, cofre), guardadas na Cloudflare D1.</p>
+    <div class="est" id="estado">A carregar…</div>
+  </section>
+
+  <section>
+    <h2>Importar histórico (CSV)</h2>
+    <p class="s">Exportação do Metabase com as colunas <code>sale_at, MATRICULA_MAQUINA, NOME_PRODUTO, value, count, id</code>. Pode importar o mesmo ficheiro mais do que uma vez: as vendas repetidas são ignoradas.</p>
+    <div class="linha"><div><label>Ficheiro .csv</label><input type="file" id="ficheiro" accept=".csv,text/csv"></div><button id="btnImp" disabled>Importar</button></div>
+    <div class="barra"><i id="prog"></i></div><div id="impMsg"></div>
+  </section>
+
+  <section>
+    <h2>Exportar vendas</h2>
+    <div class="linha">
+      <div><label>De</label><input type="date" id="expDe"></div><div><label>Até</label><input type="date" id="expAte"></div>
+      <div><label>Máquina (opcional)</label><input id="expMaq" placeholder="ex: 006-S" size="8"></div>
+      <button id="btnExp">Descarregar CSV</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Consulta (SELECT)</h2>
+    <p class="s">Tabelas: <code>vendas</code> (data, hora, sale_at, maquina, produto, produto_canon, valor, qtd, pagamento) e <code>leituras</code> (ts, data, maquina, tipo, valor).</p>
+    <div class="chips" id="exemplos"></div>
+    <textarea id="sql" spellcheck="false">SELECT substr(data,1,7) AS mes, ROUND(SUM(valor),2) AS receita, SUM(qtd) AS unidades FROM vendas GROUP BY mes ORDER BY mes</textarea>
+    <div class="linha" style="margin-top:8px"><button id="btnSql">Executar</button><button class="sec" id="btnSqlCsv" disabled>Descarregar CSV</button></div>
+    <div id="msg"></div><div class="tab" id="res" hidden></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || j.error || ('Erro ' + r.status));
+  return j;
+}
+async function estado() {
+  try {
+    const e = await api('/api/dados/estado');
+    if (!e.ativo) { $('estado').innerHTML = '<span class="erro">Base de dados ainda não ligada.</span>'; return false; }
+    const f = (n) => Number(n || 0).toLocaleString('pt-PT');
+    $('estado').innerHTML = `<div><b>${f(e.vendas.n)}</b><span>vendas guardadas</span></div><div><b>${esc(e.vendas.de || '—')}</b><span>primeira data</span></div><div><b>${esc(e.vendas.ate || '—')}</b><span>última data</span></div><div><b>${f(e.leituras.n)}</b><span>leituras de estado</span></div>`;
+    return true;
+  } catch (err) { $('estado').innerHTML = `<span class="erro">${esc(err.message)}</span>`; return false; }
+}
+
+// ---- CSV ----
+function parseCSV(texto) {
+  texto = texto.replace(/^﻿/, '');
+  const prim = texto.slice(0, texto.indexOf('\n') > 0 ? texto.indexOf('\n') : texto.length);
+  const sep = (prim.match(/;/g) || []).length > (prim.match(/,/g) || []).length ? ';' : ',';
+  const linhas = []; let cel = '', lin = [], asp = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (asp) { if (c === '"') { if (texto[i + 1] === '"') { cel += '"'; i++; } else asp = false; } else cel += c; }
+    else if (c === '"') asp = true;
+    else if (c === sep) { lin.push(cel); cel = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && texto[i + 1] === '\n') i++; lin.push(cel); cel = ''; if (lin.length > 1 || lin[0] !== '') linhas.push(lin); lin = []; }
+    else cel += c;
+  }
+  if (cel !== '' || lin.length) { lin.push(cel); linhas.push(lin); }
+  return linhas;
+}
+const ALIAS = { sale_at: ['sale_at', 'data', 'datahora', 'data_hora'], maquina: ['matricula_maquina', 'maquina', 'máquina'], produto: ['nome_produto', 'produto'], valor: ['value', 'valor'], qtd: ['count', 'qtd', 'quantidade'], pagamento: ['id', 'pagamento'] };
+function mapear(cab) {
+  const idx = {}; const norm = cab.map((c) => c.trim().toLowerCase());
+  for (const [k, nomes] of Object.entries(ALIAS)) idx[k] = norm.findIndex((c) => nomes.includes(c));
+  return idx;
+}
+let linhasCSV = [];
+$('ficheiro').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0]; $('impMsg').textContent = ''; $('btnImp').disabled = true; if (!f) return;
+  const t = parseCSV(await f.text()); const idx = mapear(t[0] || []);
+  const falta = ['sale_at', 'maquina', 'valor'].filter((k) => idx[k] < 0);
+  if (falta.length) { $('impMsg').innerHTML = `<span class="erro">Colunas não encontradas: ${falta.join(', ')}</span>`; return; }
+  linhasCSV = t.slice(1).filter((r) => r[idx.sale_at] && r[idx.maquina]).map((r) => ({
+    sale_at: r[idx.sale_at], maquina: r[idx.maquina].trim(), produto: idx.produto >= 0 ? r[idx.produto].trim() : '',
+    valor: Number(String(r[idx.valor]).replace(',', '.')) || 0, qtd: idx.qtd >= 0 ? Number(r[idx.qtd]) || 1 : 1, pagamento: idx.pagamento >= 0 ? r[idx.pagamento] : '',
+  }));
+  const rep = {}; // nº de ordem de vendas idênticas (mesmo minuto, máquina, produto, valor) em todo o ficheiro, para não se perderem entre lotes
+  linhasCSV.forEach((l) => { const k = [l.sale_at, l.maquina, l.produto, l.valor.toFixed(2), l.pagamento, l.qtd].join('|'); l.seq = rep[k] = (rep[k] || 0) + 1; });
+  $('impMsg').textContent = `${linhasCSV.length.toLocaleString('pt-PT')} vendas lidas do ficheiro. Clique em Importar.`;
+  $('btnImp').disabled = !linhasCSV.length;
+});
+$('btnImp').addEventListener('click', async () => {
+  $('btnImp').disabled = true; $('ficheiro').disabled = true;
+  const LOTE = 360; let gravadas = 0, feitas = 0;
+  try {
+    for (let i = 0; i < linhasCSV.length; i += LOTE) {
+      let r, tent = 0;
+      for (;;) { try { r = await api('/api/dados/importar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ origem: 'csv', linhas: linhasCSV.slice(i, i + LOTE) }) }); break; } catch (e) { if (++tent >= 3) throw e; await new Promise((s) => setTimeout(s, 1500)); } }
+      gravadas += r.gravadas || 0; feitas = Math.min(linhasCSV.length, i + LOTE);
+      $('prog').style.width = (100 * feitas / linhasCSV.length) + '%';
+      $('impMsg').textContent = `${feitas.toLocaleString('pt-PT')} / ${linhasCSV.length.toLocaleString('pt-PT')}…`;
+    }
+    $('impMsg').innerHTML = `<span class="ok">Concluído: ${gravadas.toLocaleString('pt-PT')} vendas novas guardadas (${(linhasCSV.length - gravadas).toLocaleString('pt-PT')} já existiam).</span>`;
+    estado();
+  } catch (err) { $('impMsg').innerHTML = `<span class="erro">Falhou perto da linha ${feitas}: ${esc(err.message)}. Pode voltar a importar: o que já foi guardado não duplica.</span>`; }
+  $('ficheiro').disabled = false; $('btnImp').disabled = false;
+});
+
+// ---- Exportar / consulta ----
+$('btnExp').addEventListener('click', () => {
+  const p = new URLSearchParams({ formato: 'csv' });
+  if ($('expDe').value) p.set('de', $('expDe').value); if ($('expAte').value) p.set('ate', $('expAte').value); if ($('expMaq').value.trim()) p.set('maquina', $('expMaq').value.trim());
+  location.href = '/api/dados/vendas?' + p;
+});
+const EXEMPLOS = {
+  'Receita por mês': "SELECT substr(data,1,7) AS mes, ROUND(SUM(valor),2) AS receita, SUM(qtd) AS unidades FROM vendas GROUP BY mes ORDER BY mes",
+  'Receita por máquina': "SELECT maquina, ROUND(SUM(valor),2) AS receita, SUM(qtd) AS unidades FROM vendas GROUP BY maquina ORDER BY receita DESC",
+  'Receita por semana': "SELECT strftime('%Y-%W', data) AS semana, ROUND(SUM(valor),2) AS receita FROM vendas GROUP BY semana ORDER BY semana",
+  'Top produtos': "SELECT produto_canon AS produto, SUM(qtd) AS unidades, ROUND(SUM(valor),2) AS receita FROM vendas WHERE produto_canon <> '' GROUP BY produto_canon ORDER BY unidades DESC LIMIT 30",
+  'Vendas por hora': "SELECT hora, SUM(qtd) AS unidades, ROUND(SUM(valor),2) AS receita FROM vendas GROUP BY hora ORDER BY hora",
+  'Máquina × mês': "SELECT maquina, substr(data,1,7) AS mes, ROUND(SUM(valor),2) AS receita FROM vendas GROUP BY maquina, mes ORDER BY maquina, mes",
+};
+$('exemplos').innerHTML = Object.keys(EXEMPLOS).map((k) => `<button class="sec" data-k="${esc(k)}">${esc(k)}</button>`).join('');
+$('exemplos').addEventListener('click', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k) { $('sql').value = EXEMPLOS[k]; $('btnSql').click(); } });
+let ultimaSQL = '';
+$('btnSql').addEventListener('click', async () => {
+  $('msg').textContent = 'A executar…'; $('msg').className = '';
+  try {
+    const q = $('sql').value.trim(); const r = await api('/api/dados/consulta?q=' + encodeURIComponent(q)); ultimaSQL = q;
+    const cols = r.dados.length ? Object.keys(r.dados[0]) : [];
+    $('msg').textContent = `${r.linhas.toLocaleString('pt-PT')} linhas${r.linhas >= 5000 ? ' (limite de 5 000)' : ''}`;
+    $('res').hidden = !cols.length;
+    $('res').innerHTML = `<table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${r.dados.map((l) => `<tr>${cols.map((c) => `<td class="${typeof l[c] === 'number' ? 'n' : ''}">${esc(l[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    $('btnSqlCsv').disabled = !cols.length;
+  } catch (err) { $('msg').textContent = err.message; $('msg').className = 'erro'; $('res').hidden = true; $('btnSqlCsv').disabled = true; }
+});
+$('btnSqlCsv').addEventListener('click', () => { location.href = '/api/dados/consulta?formato=csv&q=' + encodeURIComponent(ultimaSQL); });
+estado().then((ok) => { if (ok) $('btnSql').click(); });
+</script>
+</body>
+</html>

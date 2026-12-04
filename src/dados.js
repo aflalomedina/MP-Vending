@@ -43,26 +43,38 @@ export function dataHoraVenda(saleAt) {
   return so ? { data: so[1], hora: null } : null;
 }
 
+// instante normalizado (UTC) para a chave: o mesmo momento escrito com +01:00 ou Z gera a mesma chave
+function instante(saleAt) {
+  const str = String(saleAt == null ? "" : saleAt).trim();
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(str)) { const d = new Date(str); if (!isNaN(d)) return d.toISOString().slice(0, 16); }
+  return str.replace("T", " ").slice(0, 16);
+}
+
 // linhas: objetos { sale_at, maquina, produto, valor, qtd, pagamento } (já normalizados)
+// 8 linhas por instrução (limite de 100 parâmetros do D1) e poucas chamadas por pedido
 export async function gravarVendas(env, linhas, { origem = "metabase", canon = (x) => x } = {}) {
   if (!dadosAtivos(env) || !linhas.length) return { gravadas: 0 };
   await garantirEsquema(env);
-  const vistos = {}, agora = new Date().toISOString(), stmts = [];
+  const vistos = {}, agora = new Date().toISOString(), regs = [];
   for (const l of linhas) {
     const dh = dataHoraVenda(l.sale_at || l.data);
     if (!dh) continue;
-    const base = [l.maquina || "", l.sale_at || l.data || "", l.produto || "", Number(l.valor) || 0, l.pagamento || ""].join("|");
-    const n = (vistos[base] = (vistos[base] || 0) + 1);
-    stmts.push(env.DB.prepare(
-      `INSERT OR IGNORE INTO vendas (chave,data,hora,sale_at,maquina,produto,produto_canon,valor,qtd,pagamento,origem,criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(`${base}|${n}`, dh.data, dh.hora, String(l.sale_at || l.data || ""), l.maquina || "", l.produto || "", l.produto ? canon(l.produto) : "", Number(l.valor) || 0, Number(l.qtd) || 1, String(l.pagamento || ""), origem, agora));
+    const base = [l.maquina || "", instante(l.sale_at || l.data), l.produto || "", (Number(l.valor) || 0).toFixed(2), l.pagamento || "", Number(l.qtd) || 1].join("|");
+    const n = Number(l.seq) > 0 ? Number(l.seq) : (vistos[base] = (vistos[base] || 0) + 1); // seq: ordem da repetição no ficheiro inteiro (importação em lotes)
+    regs.push([`${base}|${n}`, dh.data, dh.hora, String(l.sale_at || l.data || ""), l.maquina || "", l.produto || "", l.produto ? canon(l.produto) : "", Number(l.valor) || 0, Number(l.qtd) || 1, String(l.pagamento || ""), origem, agora]);
+  }
+  const COLS = "chave,data,hora,sale_at,maquina,produto,produto_canon,valor,qtd,pagamento,origem,criado_em";
+  const stmts = [];
+  for (let i = 0; i < regs.length; i += 8) {
+    const g = regs.slice(i, i + 8);
+    stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO vendas (${COLS}) VALUES ${g.map(() => "(?,?,?,?,?,?,?,?,?,?,?,?)").join(",")}`).bind(...g.flat()));
   }
   let gravadas = 0;
-  for (let i = 0; i < stmts.length; i += 80) {
-    const r = await env.DB.batch(stmts.slice(i, i + 80));
+  for (let i = 0; i < stmts.length; i += 50) {
+    const r = await env.DB.batch(stmts.slice(i, i + 50));
     for (const x of r) gravadas += (x.meta && x.meta.changes) || 0;
   }
-  return { gravadas, recebidas: stmts.length };
+  return { gravadas, recebidas: regs.length };
 }
 
 // linhas do card vendas-diarias (objetos) → formato da tabela
@@ -118,7 +130,7 @@ export async function handleDados(request, env, { canon } = {}) {
     catch (err) { return json({ erro: String(err.message || err) }, 400); }
   } else if (caminho === "importar" && request.method === "POST") {
     let p; try { p = await request.json(); } catch { return json({ erro: "JSON inválido" }, 400); }
-    if (!p || !Array.isArray(p.linhas) || p.linhas.length > 2000) return json({ erro: "Esperado { linhas: [...] } com até 2000 linhas" }, 400);
+    if (!p || !Array.isArray(p.linhas) || p.linhas.length > 600) return json({ erro: "Esperado { linhas: [...] } com até 600 linhas" }, 400);
     return json({ ok: true, ...(await gravarVendas(env, p.linhas, { origem: String(p.origem || "importação").slice(0, 40), canon: canon || ((x) => x) })) });
   } else return json({ erro: "Rota desconhecida" }, 404);
   if (formato === "csv") {
