@@ -1,6 +1,6 @@
 import { handleDemo, handleDemoAcessos } from "./demo.js";
 import { handleTicketPublico, handleTickets } from "./tickets.js";
-import { verificarMaquinas, verificarCofres } from "./monitor.js";
+import { verificarMaquinas, verificarCofres, limparAlertasAutomaticos } from "./monitor.js";
 import { handleFaturaPublica, handleFaturas } from "./faturas.js";
 import { handleEquipa, handleEquipaAdmin, marcarMudanca } from "./equipa.js";
 
@@ -945,8 +945,8 @@ export default {
 
   // cron (wrangler.jsonc → triggers.crons): grava o resumo do dia às 23:55 de Lisboa
   async scheduled(event, env, ctx) {
-    // "*/30 9-20 * * *" (UTC) → monitor de máquinas; o outro cron grava o resumo do dia
-    if (event.cron === "*/30 9-20 * * *") {
+    // "*/30 7-18 * * *" (UTC) → monitor de máquinas; o outro cron grava o resumo do dia
+    if (event.cron === "*/30 7-18 * * *") {
       ctx.waitUntil(verificarMaquinas(env, queryCard, CARDS).catch((err) => console.error("Monitor de máquinas falhou:", err.message)));
       ctx.waitUntil(verificarCofres(env, queryCard, CARDS).catch((err) => console.error("Cofres falhou:", err.message)));
       return;
@@ -1057,6 +1057,17 @@ async function tratarPedido(request, env, ctx, url) {
       } catch (err) {
         return jsonResponse({ error: err.message }, 500);
       }
+    }
+
+    // /api/monitor-avisos → avisos de faturação baixa de hoje (só aviso, sem ticket) para o separador Máquinas
+    if (url.pathname === "/api/monitor-avisos") {
+      try { return jsonResponse(JSON.parse((await env.HISTORY_KV.get("monitor:avisos")) || "{}")); }
+      catch (err) { return jsonResponse({ error: err.message }, 500); }
+    }
+    // POST /api/monitor-limpar → fecha todos os alertas automáticos abertos (limpeza manual)
+    if (url.pathname === "/api/monitor-limpar" && request.method === "POST") {
+      try { return jsonResponse({ fechados: await limparAlertasAutomaticos(env, new Set(), "Limpo manualmente.") }); }
+      catch (err) { return jsonResponse({ error: err.message }, 500); }
     }
 
     if (url.pathname === "/api/track-stats") {

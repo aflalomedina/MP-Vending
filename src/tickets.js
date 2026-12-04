@@ -166,8 +166,8 @@ export async function handleTicketPublico(request, env, ctx) {
   return json({ ok: true, numero, emailServidor });
 }
 
-// Ticket aberto pelo monitor automático de vendas (src/monitor.js): máquina online mas sem vender / vendas muito abaixo do normal
-export async function criarTicketAutomatico(env, { maquinaId, descricao }) {
+// Ticket aberto pelo monitor automático (src/monitor.js): máquina offline há muito tempo ou online mas sem vender (regra: offline | silencio | geral)
+export async function criarTicketAutomatico(env, { maquinaId, descricao, regra = "" }) {
   const resumo = await lerResumo(env);
   const numero = (Number(resumo.contador) || 0) + 1;
   const agora = new Date().toISOString();
@@ -175,7 +175,7 @@ export async function criarTicketAutomatico(env, { maquinaId, descricao }) {
   const ticket = {
     id, numero, criadoEm: agora, ocorridoEm: "", telefone: "automático", maquina: maquinaId ? `Máquina ${maquinaId} (alerta automático)` : "Várias máquinas (alerta automático)",
     tipo: "Outro", descricao: limpar("🤖 ALERTA AUTOMÁTICO: " + descricao, 1000), nome: "Monitor automático",
-    estado: "Novo", notas: "", responsavel: "", atualizadoEm: agora, resolvidoEm: null, fotos: 0, maquinaId: maquinaId || "", automatico: true,
+    estado: "Novo", notas: "", responsavel: "", atualizadoEm: agora, resolvidoEm: null, fotos: 0, maquinaId: maquinaId || "", automatico: true, regra,
   };
   await env.HISTORY_KV.put(`ticket:${id}`, JSON.stringify(ticket));
   await gravarResumo(env, { ...resumo, contador: numero, novos: (Number(resumo.novos) || 0) + 1, ultimoId: id, ultimoEm: agora });

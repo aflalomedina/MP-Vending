@@ -6929,7 +6929,12 @@
       const cap = Number(r.CAPACIDADE_DR) || 0;
       if (r.MATRICULA_MAQUINA && cap) copos[r.MATRICULA_MAQUINA] = { atual: Number(r.SALDO_ATUAL) || 0, cap };
     });
-    maqDados = { vendas, stock, copos, online: onlineRaw ? lerEstadoOnline(onlineRaw) : null, em: agoraPT() };
+    let baixa = null;
+    try {
+      const av = await fetchJSON('/api/monitor-avisos');
+      if (av && av.data === hoje && Array.isArray(av.avisos)) { baixa = {}; av.avisos.forEach(a => { baixa[a.maquina] = a; }); }
+    } catch (e) { /* sem avisos de faturação */ }
+    maqDados = { vendas, stock, copos, baixa, online: onlineRaw ? lerEstadoOnline(onlineRaw) : null, em: agoraPT() };
   }
 
   function maqHaQuanto(d) {
@@ -6958,8 +6963,12 @@
       if (on === false) { const d = est.desde ? saleAtPT(est.desde) : null;
         avisos.push('Offline' + (d && !isNaN(d) ? (formatarData(d) === formatarData(em) ? ` desde as ${d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : ` desde ${d.toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`) : '')); }
       if (nivel !== null && nivel < 0.25) avisos.push(tipo === 'snacks' ? 'Stock baixo' : 'Poucos copos');
-      const semVendasH = v.ultima ? (em - v.ultima) / 3600000 : null;
-      if (on !== false && hora >= 10 && hora < 21 && (semVendasH === null || semVendasH >= 3)) avisos.push(v.ultima ? `Sem vendas há ${Math.floor(semVendasH)} h` : 'Sem vendas hoje');
+      // mesmas regras do monitor automático: seg–sex, 8h–18h, só conta tempo de funcionamento (4 h sem vendas)
+      const diaUtilMaq = em.getDay() >= 1 && em.getDay() <= 5, ini8 = new Date(em); ini8.setHours(8, 0, 0, 0);
+      const semVendasH = diaUtilMaq ? (em - (v.ultima && v.ultima > ini8 ? v.ultima : ini8)) / 3600000 : null;
+      if (on !== false && diaUtilMaq && hora >= 8 && hora < 18 && semVendasH >= 4) avisos.push(v.ultima ? `Sem vendas há ${Math.floor(semVendasH)} h` : 'Sem vendas hoje');
+      const baixa = diaUtilMaq && maqDados.baixa ? maqDados.baixa[mat] : null;
+      if (baixa) avisos.push(`Faturação baixa (${baixa.pct} % do normal)`);
       const prioridade = on === false ? 0 : avisos.length ? 1 : 2;
       return { mat, tipo, v, on, nivel, nivelTxt, avisos, prioridade };
     }).sort((a, b) => a.prioridade - b.prioridade || b.v.receita - a.v.receita);
