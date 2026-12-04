@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Análise de vendas — MP Vending</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { --ink:#0B1220; --muted:#5B6678; --line:#D2D9E3; --blue:#497FE5; --teal:#1B9E8F; --bg:#F5F7FB; --neg:#B3261E; --pos:#1E6B30; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--ink); color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:16px; } header nav a { color:#9db8f5; text-decoration:none; font-size:13px; margin-left:14px; }
+  main { max-width:1200px; margin:16px auto; padding:0 14px 40px; display:grid; gap:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; min-width:0; }
+  .card h2 { margin:0 0 8px; font-size:14px; } .card p.s { margin:-4px 0 8px; color:var(--muted); font-size:12px; }
+  .filtros { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+  label { font-size:11px; color:var(--muted); display:block; margin-bottom:3px; text-transform:uppercase; letter-spacing:.03em; }
+  select, input { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; } .seg button { font:inherit; border:0; background:#fff; padding:6px 11px; cursor:pointer; border-right:1px solid var(--line); } .seg button:last-child { border-right:0; } .seg button.on { background:var(--ink); color:#fff; }
+  .chip { display:inline-flex; gap:6px; align-items:center; background:#E6EEFD; color:#1E3F8C; padding:4px 10px; border-radius:99px; font-size:12px; cursor:pointer; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .kpi b { font-size:22px; display:block; } .kpi span { font-size:12px; color:var(--muted); } .kpi em { font-style:normal; font-size:12px; font-weight:600; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px; }
+  .cv { position:relative; height:300px; } .cv.alto { height:420px; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; } th,td { padding:5px 8px; border-bottom:1px solid #EDF0F5; text-align:right; white-space:nowrap; } th:first-child,td:first-child { text-align:left; } th { color:var(--muted); font-weight:600; cursor:pointer; }
+  .heat td { text-align:center; padding:6px 2px; min-width:30px; font-size:11px; border:1px solid #fff; } .heat th { cursor:default; text-align:center; }
+  #estado { color:var(--muted); font-size:12px; }
+  .scroll { overflow:auto; max-height:380px; }
+  @media (max-width:520px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><h1>Análise de vendas</h1><nav><a href="/admin/">Admin</a><a href="/admin/dados.html">Dados (importar / consultas)</a></nav></header>
+<main>
+  <div class="card filtros">
+    <div><label>Período</label><div class="seg" id="per"><button data-d="30">30 dias</button><button data-d="60">60 dias</button><button data-d="90" class="on">90 dias</button><button data-d="0">Tudo</button></div></div>
+    <div><label>De</label><input type="date" id="de"></div><div><label>Até</label><input type="date" id="ate"></div>
+    <div><label>Agrupar por</label><div class="seg" id="gran"><button data-g="dia">Dia</button><button data-g="semana" class="on">Semana</button><button data-g="mes">Mês</button></div></div>
+    <div><label>Tipo</label><select id="tipo"><option value="">Todas</option><option value="q">Bebidas quentes</option><option value="s">Snacks</option></select></div>
+    <div><label>Máquina</label><select id="maq"><option value="">Todas</option></select></div>
+    <div id="estado"></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="card"><h2>Receita ao longo do tempo</h2><p class="s">Barras: período atual. Linha: período anterior com a mesma duração (só aparece quando há histórico para o comparar).</p><div class="cv"><canvas id="cTempo"></canvas></div></div>
+  <div class="grid2">
+    <div class="card"><h2>Receita por máquina</h2><p class="s">Clique numa barra para filtrar essa máquina.</p><div class="cv alto"><canvas id="cMaq"></canvas></div></div>
+    <div class="card"><h2>Produtos mais vendidos (unidades)</h2><div class="cv alto"><canvas id="cProd"></canvas></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Quando se vende</h2><p class="s">Receita por dia da semana e hora (mais escuro = mais vendas).</p><div class="scroll" id="heat"></div></div>
+    <div class="card"><h2>Receita por tipo e por dia da semana</h2><div class="cv"><canvas id="cDow"></canvas></div></div>
+  </div>
+  <div class="card"><h2>Evolução por máquina vs período anterior</h2><p class="s">Ordenar clicando nos títulos.</p><div class="scroll" id="tabMaq"></div></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const eur = (n) => Number(n || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const eur2 = (n) => Number(n || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+const num = (n) => Number(n || 0).toLocaleString('pt-PT');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sq = (s) => String(s).replace(/'/g, "''");
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const COR = { q: '#497FE5', s: '#1B9E8F', ant: '#9AA5B8' };
+let est = { dias: 90, gran: 'semana', tipo: '', maq: '', de: '', ate: '', min: '', max: '', ord: 'receita', desc: true };
+const charts = {};
+
+async function sql(q) {
+  const r = await fetch('/api/dados/consulta?q=' + encodeURIComponent(q));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || j.error || ('Erro ' + r.status));
+  return j.dados;
+}
+const addDias = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const diffDias = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000);
+
+function periodo() {
+  let de = est.de, ate = est.ate || est.max;
+  if (!de) de = est.dias ? addDias(ate, -(est.dias - 1)) : est.min;
+  if (de < est.min) de = est.min;
+  const n = diffDias(de, ate) + 1;
+  return { de, ate, n, antDe: addDias(de, -n), antAte: addDias(de, -1) };
+}
+function filtro(de, ate) {
+  const w = [`data BETWEEN '${sq(de)}' AND '${sq(ate)}'`, `maquina <> '005'`];
+  if (est.tipo === 's') w.push(`maquina LIKE '%-S'`); if (est.tipo === 'q') w.push(`maquina NOT LIKE '%-S'`);
+  if (est.maq) w.push(`maquina = '${sq(est.maq)}'`);
+  return w.join(' AND ');
+}
+const bucket = (g) => g === 'dia' ? 'data' : g === 'mes' ? "substr(data,1,7)" : "date(data, '-' || ((CAST(strftime('%w', data) AS INTEGER) + 6) % 7) || ' days')"; // semana começa à segunda
+
+function grafico(id, cfg) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), cfg);
+}
+const opcoes = (extra = {}) => ({ responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { boxWidth: 12 } } }, ...extra });
+
+async function atualizar() {
+  $('estado').textContent = 'A atualizar…';
+  const p = periodo(), F = filtro(p.de, p.ate), FA = filtro(p.antDe, p.antAte), g = est.gran;
+  const temAnt = p.antDe >= est.min; // só compara com o período anterior se houver dados para ele inteiro
+  const vazio = Promise.resolve([]);
+  try {
+    const [tot, totA, tempo, tempoA, maq, maqA, prod, calor, dow] = await Promise.all([
+      sql(`SELECT ROUND(SUM(valor),2) r, SUM(qtd) u, COUNT(*) t, COUNT(DISTINCT data) d FROM vendas WHERE ${F}`),
+      temAnt ? sql(`SELECT ROUND(SUM(valor),2) r, SUM(qtd) u, COUNT(*) t FROM vendas WHERE ${FA}`) : vazio,
+      sql(`SELECT ${bucket(g)} k, CASE WHEN maquina LIKE '%-S' THEN 's' ELSE 'q' END tp, ROUND(SUM(valor),2) r FROM vendas WHERE ${F} GROUP BY k, tp ORDER BY k`),
+      temAnt ? sql(`SELECT ${bucket(g)} k, ROUND(SUM(valor),2) r FROM vendas WHERE ${FA} GROUP BY k ORDER BY k`) : vazio,
+      sql(`SELECT maquina, ROUND(SUM(valor),2) r, SUM(qtd) u FROM vendas WHERE ${F} GROUP BY maquina ORDER BY r DESC`),
+      temAnt ? sql(`SELECT maquina, ROUND(SUM(valor),2) r FROM vendas WHERE ${FA} GROUP BY maquina`) : vazio,
+      sql(`SELECT produto_canon p, SUM(qtd) u, ROUND(SUM(valor),2) r FROM vendas WHERE ${F} AND produto_canon <> '' GROUP BY p ORDER BY u DESC LIMIT 15`),
+      sql(`SELECT CAST(strftime('%w', data) AS INTEGER) d, hora h, ROUND(SUM(valor),2) r FROM vendas WHERE ${F} AND hora IS NOT NULL GROUP BY d, h`),
+      sql(`SELECT CAST(strftime('%w', data) AS INTEGER) d, CASE WHEN maquina LIKE '%-S' THEN 's' ELSE 'q' END tp, ROUND(SUM(valor),2) r FROM vendas WHERE ${F} GROUP BY d, tp`),
+    ]);
+    const T = tot[0] || {}, A = totA[0] || {};
+    const delta = (a, b) => (!temAnt || !b ? '' : `<em class="${a >= b ? 'pos' : 'neg'}">${a >= b ? '▲' : '▼'} ${Math.abs(((a - b) / b) * 100).toFixed(1).replace('.', ',')} % vs período anterior</em>`);
+    const dias = T.d || 1;
+    $('kpis').innerHTML = [
+      ['Receita', eur(T.r), delta(T.r, A.r)], ['Unidades vendidas', num(T.u), delta(T.u, A.u)],
+      ['Receita média por dia', eur2((T.r || 0) / dias), delta((T.r || 0) / dias, (A.r || 0) / p.n)], ['Valor médio por venda', eur2(T.t ? T.r / T.t : 0), delta(T.t ? T.r / T.t : 0, A.t ? A.r / A.t : 0)],
+    ].map(([a, b, c]) => `<div class="card kpi"><span>${a}</span><b>${b}</b>${c}<div style="font-size:11px;color:var(--muted)">${p.de} → ${p.ate}</div></div>`).join('');
+
+    // tempo (barras empilhadas por tipo + linha do período anterior alinhada por posição)
+    const chaves = [...new Set(tempo.map((x) => x.k))].sort();
+    const val = (t) => chaves.map((k) => (tempo.find((x) => x.k === k && x.tp === t) || {}).r || 0);
+    const antes = tempoA.map((x) => x.r);
+    const rotulo = (k) => g === 'mes' ? k : k.slice(8, 10) + '/' + k.slice(5, 7);
+    grafico('cTempo', { type: 'bar', data: { labels: chaves.map(rotulo), datasets: [
+      { label: 'Bebidas quentes', data: val('q'), backgroundColor: COR.q, stack: 's', order: 2 },
+      { label: 'Snacks', data: val('s'), backgroundColor: COR.s, stack: 's', order: 2 },
+      { type: 'line', label: 'Período anterior (total)', data: chaves.map((_, i) => antes[i] == null ? null : antes[i]), borderColor: COR.ant, borderDash: [5, 4], pointRadius: 0, tension: .25, order: 1 },
+    ] }, options: opcoes({ scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: (v) => eur(v) } } }, interaction: { mode: 'index', intersect: false } }) });
+
+    // máquinas (clique filtra)
+    grafico('cMaq', { type: 'bar', data: { labels: maq.map((x) => x.maquina), datasets: [{ label: 'Receita', data: maq.map((x) => x.r), backgroundColor: maq.map((x) => /-S$/.test(x.maquina) ? COR.s : COR.q) }] },
+      options: opcoes({ indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { ticks: { callback: (v) => eur(v) } } }, onClick: (e, els) => { if (els.length) { const m = maq[els[0].index].maquina; est.maq = est.maq === m ? '' : m; $('maq').value = est.maq; atualizar(); } } }) });
+    grafico('cProd', { type: 'bar', data: { labels: prod.map((x) => x.p.length > 34 ? x.p.slice(0, 33) + '…' : x.p), datasets: [{ label: 'Unidades', data: prod.map((x) => x.u), backgroundColor: COR.q }] },
+      options: opcoes({ indexAxis: 'y', plugins: { legend: { display: false } } }) });
+
+    // heatmap dia-da-semana × hora
+    const mx = Math.max(1, ...calor.map((x) => x.r)), ordem = [1, 2, 3, 4, 5, 6, 0];
+    const horas = [...new Set(calor.map((x) => x.h))].sort((a, b) => a - b);
+    const mapa = {}; calor.forEach((x) => { mapa[x.d + '_' + x.h] = x.r; });
+    $('heat').innerHTML = `<table class="heat"><thead><tr><th></th>${horas.map((h) => `<th>${h}h</th>`).join('')}</tr></thead><tbody>${ordem.map((d) => `<tr><th>${DIAS[d]}</th>${horas.map((h) => { const v = mapa[d + '_' + h] || 0, a = v / mx; return `<td title="${DIAS[d]} ${h}h: ${eur2(v)}" style="background:rgba(73,127,229,${(0.06 + a * 0.94).toFixed(2)});color:${a > .55 ? '#fff' : '#0B1220'}">${v ? Math.round(v) : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+    grafico('cDow', { type: 'bar', data: { labels: ordem.map((d) => DIAS[d]), datasets: [
+      { label: 'Bebidas quentes', data: ordem.map((d) => (dow.find((x) => x.d === d && x.tp === 'q') || {}).r || 0), backgroundColor: COR.q },
+      { label: 'Snacks', data: ordem.map((d) => (dow.find((x) => x.d === d && x.tp === 's') || {}).r || 0), backgroundColor: COR.s } ] },
+      options: opcoes({ scales: { y: { ticks: { callback: (v) => eur(v) } } } }) });
+
+    // tabela por máquina vs anterior
+    const ant = {}; maqA.forEach((x) => { ant[x.maquina] = x.r; });
+    est.linhas = maq.map((x) => ({ maquina: x.maquina, receita: x.r, unidades: x.u, anterior: ant[x.maquina] || 0, var: ant[x.maquina] ? (x.r - ant[x.maquina]) / ant[x.maquina] * 100 : null, porDia: x.r / dias }));
+    tabela();
+    $('estado').textContent = '';
+  } catch (err) { $('estado').innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
+}
+function tabela() {
+  const c = est.ord, f = est.desc ? -1 : 1;
+  const L = [...est.linhas].sort((a, b) => ((a[c] ?? -1e9) > (b[c] ?? -1e9) ? 1 : -1) * f);
+  const th = (k, t) => `<th data-o="${k}">${t}${est.ord === k ? (est.desc ? ' ▼' : ' ▲') : ''}</th>`;
+  $('tabMaq').innerHTML = `<table><thead><tr>${th('maquina', 'Máquina')}${th('receita', 'Receita')}${th('unidades', 'Unidades')}${th('porDia', '€/dia')}${th('anterior', 'Período anterior')}${th('var', 'Variação')}</tr></thead><tbody>${L.map((x) => `<tr><td>${esc(x.maquina)}</td><td>${eur2(x.receita)}</td><td>${num(x.unidades)}</td><td>${eur2(x.porDia)}</td><td>${eur2(x.anterior)}</td><td class="${x.var == null ? '' : x.var >= 0 ? 'pos' : 'neg'}">${x.var == null ? '—' : (x.var >= 0 ? '+' : '') + x.var.toFixed(1).replace('.', ',') + ' %'}</td></tr>`).join('')}</tbody></table>`;
+}
+$('tabMaq').addEventListener('click', (e) => { const o = e.target.dataset && e.target.dataset.o; if (!o) return; est.desc = est.ord === o ? !est.desc : true; est.ord = o; tabela(); });
+$('per').addEventListener('click', (e) => { const d = e.target.dataset.d; if (d == null) return; est.dias = Number(d); est.de = est.ate = ''; $('de').value = $('ate').value = ''; [...$('per').children].forEach((b) => b.classList.toggle('on', b === e.target)); atualizar(); });
+$('gran').addEventListener('click', (e) => { const g = e.target.dataset.g; if (!g) return; est.gran = g; [...$('gran').children].forEach((b) => b.classList.toggle('on', b === e.target)); atualizar(); });
+$('de').addEventListener('change', () => { est.de = $('de').value; [...$('per').children].forEach((b) => b.classList.remove('on')); atualizar(); });
+$('ate').addEventListener('change', () => { est.ate = $('ate').value; atualizar(); });
+$('tipo').addEventListener('change', () => { est.tipo = $('tipo').value; atualizar(); });
+$('maq').addEventListener('change', () => { est.maq = $('maq').value; atualizar(); });
+
+(async () => {
+  try {
+    const lim = (await sql(`SELECT MIN(data) a, MAX(data) b FROM vendas`))[0];
+    if (!lim || !lim.a) { $('estado').textContent = 'Ainda não há vendas na base de dados.'; return; }
+    est.min = lim.a; est.max = lim.b;
+    const ms = await sql(`SELECT DISTINCT maquina FROM vendas WHERE maquina <> '005' ORDER BY maquina`);
+    $('maq').innerHTML = '<option value="">Todas</option>' + ms.map((m) => `<option>${esc(m.maquina)}</option>`).join('');
+    atualizar();
+  } catch (err) { $('estado').innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
+})();
+</script>
+</body>
+</html>
