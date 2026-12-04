@@ -945,8 +945,8 @@ export default {
 
   // cron (wrangler.jsonc → triggers.crons): grava o resumo do dia às 23:55 de Lisboa
   async scheduled(event, env, ctx) {
-    // "*/30 7-18 * * *" (UTC) → monitor de máquinas; o outro cron grava o resumo do dia
-    if (event.cron === "*/30 7-18 * * *") {
+    // "*/30 * * * *" (UTC) → monitor de máquinas; o outro cron grava o resumo do dia
+    if (event.cron === "*/30 * * * *") {
       ctx.waitUntil(verificarMaquinas(env, queryCard, CARDS).catch((err) => console.error("Monitor de máquinas falhou:", err.message)));
       ctx.waitUntil(verificarCofres(env, queryCard, CARDS).catch((err) => console.error("Cofres falhou:", err.message)));
       ctx.waitUntil(verificarCopos(env, queryCard, CARDS).catch((err) => console.error("Copos falhou:", err.message)));

@@ -298,10 +298,8 @@ export async function verificarCofres(env, queryCard, CARDS, { dry = false } = {
 }
 
 // Copos: alerta (ticket automático) quando uma máquina de bebidas quentes chega a COPOS_MIN copos ou menos.
-// Fecha-se sozinho quando o saldo volta a subir (reposição). Só dentro do horário de funcionamento.
+// Fecha-se sozinho quando o saldo volta a subir (reposição). Corre a qualquer hora, 7 dias por semana.
 export async function verificarCopos(env, queryCard, CARDS, { dry = false, forcar = false } = {}) {
-  const agora = lisboaAgora();
-  if (!forcar && !(eDiaUtil(agora.data) && agora.min >= CFG.horaIni && agora.min <= CFG.horaFim)) return { ok: false, motivo: "fora do horário" };
   const r = await queryCard(env, CARDS["copos-maquinas"]);
   const cols = r.data.cols.map((c) => c.name);
   const linhas = r.data.rows.map((row) => Object.fromEntries(cols.map((c, i) => [c, row[i]])))
