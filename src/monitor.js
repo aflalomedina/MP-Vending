@@ -265,7 +265,8 @@ export async function verificarMaquinas(env, queryCard, CARDS, { dry = false, fo
     for (const t of tickets) if (t.automatico && !validos.has(t.maquinaId || "")) t.estado = "Resolvido";
   }
 
-  const abertas = new Set(tickets.filter((t) => t.estado !== "Resolvido").map(matDe).filter(Boolean));
+  // tickets de canal parado não contam: a máquina continua a vender, e não devem esconder um alerta offline/sem vendas
+  const abertas = new Set(tickets.filter((t) => t.estado !== "Resolvido" && t.regra !== "canal").map(matDe).filter(Boolean));
   const jaAvisada = async (k) => !!(await env.HISTORY_KV.get(k));
   const marcar = (k) => env.HISTORY_KV.put(k, "1", { expirationTtl: 172800 });
   if (res.geral) {
