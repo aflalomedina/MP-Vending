@@ -4,6 +4,7 @@ import { verificarMaquinas, verificarCofres, verificarCopos, limparAlertasAutoma
 import { handleFaturaPublica, handleFaturas } from "./faturas.js";
 import { handleDados, gravarVendas, gravarLeituras, linhasDeMetabase, dadosAtivos } from "./dados.js";
 import { handlePergunta } from "./pergunta.js";
+import { verificarCanais } from "./canais.js";
 import { handleEquipa, handleEquipaAdmin, marcarMudanca } from "./equipa.js";
 
 // ===== Autenticação simples (HTTP Basic) para /admin e /api =====
@@ -965,6 +966,8 @@ export default {
       ctx.waitUntil(verificarCofres(env, queryCard, CARDS).catch((err) => console.error("Cofres falhou:", err.message)));
       ctx.waitUntil(verificarCopos(env, queryCard, CARDS).catch((err) => console.error("Copos falhou:", err.message)));
       if (dadosAtivos(env) && new Date().getUTCMinutes() < 30) ctx.waitUntil(guardarNaD1(env).catch((err) => console.error("D1 falhou:", err.message)));
+      // de hora a hora: alerta de canal parado (produto que deixou de vender numa máquina que vende o resto)
+      if (dadosAtivos(env) && new Date().getUTCMinutes() < 30) ctx.waitUntil(verificarCanais(env, queryCard, CARDS, { canon: canonicalProdutoWorker }).catch((err) => console.error("Canais parados falhou:", err.message)));
       return;
     }
     ctx.waitUntil(guardarResumoDiario(env, false).catch((err) => console.error("Resumo diário falhou:", err.message)));
@@ -1074,6 +1077,12 @@ async function tratarPedido(request, env, ctx, url) {
       } catch (err) {
         return jsonResponse({ error: err.message }, 500);
       }
+    }
+
+    // /api/canais-parados → simula o alerta de canal parado (não cria tickets nem grava estado)
+    if (url.pathname === "/api/canais-parados") {
+      try { return jsonResponse(await verificarCanais(env, queryCard, CARDS, { canon: canonicalProdutoWorker, dry: true })); }
+      catch (err) { return jsonResponse({ error: err.message }, 500); }
     }
 
     // /api/monitor-avisos → avisos de faturação baixa de hoje (só aviso, sem ticket) para o separador Máquinas
