@@ -582,6 +582,7 @@
   <button class="tab-btn" data-view="stocks">Stocks</button>
   <button class="tab-btn" data-view="reposicao">Reposição e Layouts</button>
   <button class="tab-btn" data-view="produtos">Produtos</button>
+  <button class="tab-btn" data-view="publico">Público e Sugestões</button>
   <button class="tab-btn" data-view="financeiro">Financeiro</button>
   <button class="tab-btn" data-view="smartcake">Smartcake</button>
   <button class="tab-btn" data-view="tarefas">Tarefas Pendentes</button>
@@ -995,6 +996,24 @@
       <h2>Alertas de produtos</h2>
       <div id="prodAlertasWrap"><div class="state small">a carregar…</div></div>
     </div>
+  </div>
+
+  <div id="view-publico" class="view">
+    <div class="panel full">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h2 style="margin:0 0 4px;">Público de cada local</h2>
+          <div style="font-size:12px;color:var(--muted);max-width:720px;">
+            Tipo de espaço e público de cada local (documento de contextos), com as vendas das últimas 8 semanas da base de dados.
+            Uma máquina que mudou de local só conta desde que lá está. Carrega numa linha para ver as sugestões desse local.
+          </div>
+        </div>
+        <div><label for="pubLocal" style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Local</label>
+          <select id="pubLocal" style="border:1px solid var(--line);border-radius:4px;padding:7px 8px;font-family:inherit;font-size:14px;"></select></div>
+      </div>
+      <div class="table-wrap cards-mobile" id="pubResumoWrap" style="margin-top:12px;"><div class="state small">a carregar…</div></div>
+    </div>
+    <div id="pubDetalhe"></div>
   </div>
 
   <div id="view-financeiro" class="view">
@@ -6989,7 +7008,7 @@
       const estado = c.on === true ? '<span class="maq-estado on">● Online</span>' : c.on === false ? '<span class="maq-estado off">● Offline</span>' : '<span class="maq-estado na">● —</span>';
       return `<div class="maq-card${c.on === false ? ' offline' : ''}" style="--c:${COR_TIPO_MAQ[c.tipo]}">
         <div class="topo"><h3 title="${escapeHtml(pdvLabel(c.mat))}">${escapeHtml(pdvLabel(c.mat))}${maqTag(c.mat)}</h3>${estado}</div>
-        <div class="sub">${escapeHtml(c.mat)} · ${c.tipo === 'snacks' ? 'Snacks' : 'Bebidas quentes'}</div>
+        <div class="sub">${escapeHtml(c.mat)} · ${c.tipo === 'snacks' ? 'Snacks' : 'Bebidas quentes'}${(() => { const sg = pubSegmentoDaMaquina(c.mat); return sg ? ` · <span style="color:${sg.cor};font-weight:600;">${escapeHtml(sg.nome)}</span>` : ''; })()}</div>
         <dl>
           <div><dt>Receita hoje</dt><dd>${fmtEUR(c.v.receita)}</dd></div>
           <div class="esconder-mob"><dt>Vendas hoje</dt><dd>${fmtInt(c.v.qtd)}</dd></div>
@@ -7003,13 +7022,295 @@
     }).join('') : '<div class="state small">Nenhuma máquina neste filtro.</div>';
   }
 
+  // ===== Público e Sugestões =====
+  // Perfil do espaço (admin/perfis_publico.json) + vendas das últimas 8 semanas (D1) + layout atual → sugestões por local.
+  let pubPerfis = null, pubPerfisPromise = null, pubDados = null, pubSel = null, pubEventosLigados = false;
+  const PUB_SEMANAS = 8;
+  const pubNorm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const pubRe = (padrao) => { if (!padrao) return null; try { return new RegExp(padrao, 'i'); } catch (e) { return null; } };
+  const pubBate = (re, nome) => !!(re && re.test(pubNorm(nome)));
+  const pubFmt1 = (v) => (v || 0).toLocaleString('pt-PT', { maximumFractionDigits: v >= 10 ? 0 : 1 });
+
+  function carregarPerfisPublico() {
+    if (!pubPerfisPromise) pubPerfisPromise = fetch('/admin/perfis_publico.json', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null).then(p => { pubPerfis = p; return p; }).catch(() => null);
+    return pubPerfisPromise;
+  }
+  function pubLocalDaMaquina(mat) {
+    return pubPerfis && (pubPerfis.locais || []).find(l => (l.maquinas || []).includes(mat)) || null;
+  }
+  function pubSegmentoDaMaquina(mat) {
+    const l = pubLocalDaMaquina(mat);
+    return l && l.segmento && pubPerfis.segmentos[l.segmento] ? pubPerfis.segmentos[l.segmento] : null;
+  }
+
+  function pubSomarDias(dataStr, dias) {
+    const d = new Date(dataStr + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+  }
+  // desde quando a máquina está no local atual (dentro da janela de 8 semanas)
+  function pubInicioMaquina(mat, ini) {
+    let inicio = ini;
+    for (const t of TROCAS_LOCAL) if (t.antes[mat] && t.desde > inicio) inicio = t.desde;
+    return inicio;
+  }
+  async function pubConsulta(q) {
+    const r = await fetch('/api/dados/consulta?q=' + encodeURIComponent(q), { cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erro || j.error || `HTTP ${r.status}`);
+    return j.dados || [];
+  }
+
+  async function carregarPublicoDados() {
+    const hoje = todayStr(), ate = pubSomarDias(hoje, -1), ini = pubSomarDias(hoje, -7 * PUB_SEMANAS);
+    const mats = new Set();
+    (pubPerfis.locais || []).forEach(l => (l.maquinas || []).forEach(m => mats.add(m)));
+    Object.keys(MACHINES).forEach(m => mats.add(m));
+    const inicio = {};
+    mats.forEach(m => { inicio[m] = pubInicioMaquina(m, ini); });
+    const casos = Object.entries(inicio).filter(([, d]) => d !== ini).map(([m, d]) => `WHEN '${m.replace(/'/g, '')}' THEN '${d}'`).join(' ');
+    const filtro = `data >= ${casos ? `CASE maquina ${casos} ELSE '${ini}' END` : `'${ini}'`} AND data <= '${ate}'`;
+    let erro = null, prodRows = [], horaRows = [];
+    try {
+      [prodRows, horaRows] = await Promise.all([
+        pubConsulta(`SELECT maquina, produto_canon AS p, SUM(qtd) AS q, SUM(valor) AS v FROM vendas WHERE ${filtro} GROUP BY maquina, produto_canon`),
+        pubConsulta(`SELECT maquina, CASE WHEN strftime('%w', data) IN ('0','6') THEN 1 ELSE 0 END AS fds, hora, SUM(qtd) AS q, SUM(valor) AS v FROM vendas WHERE ${filtro} GROUP BY maquina, fds, hora`),
+      ]);
+    } catch (e) { erro = e.message; }
+    const [layoutRaw, descont] = await Promise.all([
+      fetchJSON('/api/layout-maquinas').catch(() => null),
+      fetch('/api/descontinuados').then(r => r.ok ? r.json() : {}).then(d => d.descontinuados || {}).catch(() => ({})),
+      carregarCatalogoProdutos(),
+    ]);
+    // dias que cada máquina conta (do início no local até ontem)
+    const dias = {};
+    mats.forEach(m => { dias[m] = Math.max(1, Math.round((new Date(ate + 'T12:00:00Z') - new Date(inicio[m] + 'T12:00:00Z')) / 86400000) + 1); });
+    const porMaq = {};
+    const garante = (m) => porMaq[m] || (porMaq[m] = { prod: new Map(), v: 0, q: 0, vFds: 0, horas: {} });
+    prodRows.forEach(r => {
+      if (!r.maquina || MAQUINAS_EXCLUIDAS.has(r.maquina)) return;
+      const p = canonicalProduto(r.p || ''); if (!p) return;
+      const x = garante(r.maquina), a = x.prod.get(p) || { q: 0, v: 0 };
+      a.q += Number(r.q) || 0; a.v += Number(r.v) || 0; x.prod.set(p, a);
+    });
+    horaRows.forEach(r => {
+      if (!r.maquina || MAQUINAS_EXCLUIDAS.has(r.maquina)) return;
+      const x = garante(r.maquina), v = Number(r.v) || 0;
+      x.v += v; x.q += Number(r.q) || 0; if (Number(r.fds) === 1) x.vFds += v;
+      if (r.hora !== null && r.hora !== undefined) x.horas[r.hora] = (x.horas[r.hora] || 0) + v;
+    });
+    // layout atual: produto → nº de canais, por máquina
+    const layout = {};
+    if (layoutRaw) toObjects(layoutRaw).forEach(r => {
+      if (!r.MATRICULA_MAQUINA || !r.NOME_PRODUTO) return;
+      const p = canonicalProduto(r.NOME_PRODUTO);
+      if (subfamiliaLabel(p) === 'Compostos') return;
+      const l = layout[r.MATRICULA_MAQUINA] || (layout[r.MATRICULA_MAQUINA] = new Map());
+      l.set(p, (l.get(p) || 0) + 1);
+    });
+    pubDados = { hoje, ini, ate, inicio, dias, porMaq, layout, descont, erro, em: agoraPT() };
+  }
+
+  // métricas de um local, para um tipo de máquina ('snacks' | 'cafe' | null = todas)
+  function pubMetricasLocal(local, tipo) {
+    const { porMaq, dias, layout } = pubDados;
+    const maqs = (local.maquinas || []).filter(m => !MAQUINAS_EXCLUIDAS.has(m) && (!tipo || (isSnackMachine(m) ? 'snacks' : 'cafe') === tipo));
+    const prod = new Map(); let vSem = 0, qSem = 0, v = 0, vFds = 0, diasMin = null; const horas = {};
+    const noLayout = new Map();
+    maqs.forEach(m => {
+      const x = porMaq[m], d = dias[m] || 1;
+      diasMin = diasMin === null ? d : Math.min(diasMin, d);
+      if (layout[m]) layout[m].forEach((c, p) => noLayout.set(p, (noLayout.get(p) || 0) + c));
+      if (!x) return;
+      vSem += x.v / d * 7; qSem += x.q / d * 7; v += x.v; vFds += x.vFds;
+      Object.entries(x.horas).forEach(([h, val]) => { horas[h] = (horas[h] || 0) + val; });
+      x.prod.forEach((a, p) => {
+        const b = prod.get(p) || { qSem: 0, vSem: 0 };
+        b.qSem += a.q / d * 7; b.vSem += a.v / d * 7; prod.set(p, b);
+      });
+    });
+    const horaPico = Object.entries(horas).sort((a, b) => b[1] - a[1])[0];
+    return { maqs, prod, vSem, qSem, pctFds: v ? vFds / v : null, horaPico: horaPico ? Number(horaPico[0]) : null, dias: diasMin, noLayout, temLayout: maqs.some(m => layout[m]) };
+  }
+
+  // média semanal de cada produto nos locais de um segmento (só locais que o vendem) e em todos os locais
+  function pubMediasSegmento(segId, tipo, excluirId) {
+    const seg = new Map(), global = new Map();
+    (pubPerfis.locais || []).forEach(l => {
+      if (l.id === excluirId) return;
+      const m = pubMetricasLocal(l, tipo);
+      if (!m.maqs.length) return;
+      m.prod.forEach((b, p) => {
+        const g = global.get(p) || { soma: 0, n: 0 }; g.soma += b.qSem; g.n++; global.set(p, g);
+        if (l.segmento === segId) { const s = seg.get(p) || { soma: 0, n: 0 }; s.soma += b.qSem; s.n++; seg.set(p, s); }
+      });
+    });
+    return { seg, global };
+  }
+
+  function pubSugestoes(local, tipo) {
+    const segmento = pubPerfis.segmentos[local.segmento] || null;
+    const m = pubMetricasLocal(local, tipo);
+    const reFoco = pubRe(segmento && (tipo === 'cafe' ? segmento.focoCafe : segmento.focoSnacks));
+    const reEvitar = pubRe(segmento && (tipo === 'cafe' ? segmento.evitarCafe : segmento.evitarSnacks));
+    const { seg, global } = pubMediasSegmento(local.segmento, tipo, local.id);
+    const eCafe = (p) => subfamiliaLabel(p) === 'Compostos';
+    const doTipo = (p) => tipo === 'cafe' ? eCafe(p) : (!eCafe(p) && subfamiliaLabel(p) !== 'Solúveis / Recipientes');
+    const presente = (p) => (tipo === 'snacks' && m.temLayout) ? m.noLayout.has(p) : (m.prod.get(p) || {}).qSem > 0;
+    const pouco = m.dias !== null && m.dias < 14;
+    const mes = Number(pubDados.hoje.slice(5, 7)), inverno = mes >= 11 || mes <= 3;
+    // grupos de produtos equivalentes (ex.: Café Curto/Longo/Normal = "Cafés"): não sugerir outro do mesmo grupo
+    const gruposPresentes = new Set(Array.from(m.prod.keys()).filter(p => (m.prod.get(p) || {}).qSem > 0 && PRODUCT_GROUP[p]).map(p => PRODUCT_GROUP[p]));
+
+    // 1) Experimentar: vende noutros locais, não existe aqui
+    const candidatos = [];
+    global.forEach((g, p) => {
+      if (!doTipo(p) || presente(p) || pubDados.descont[p] || pubBate(reEvitar, p)) return;
+      if (PRODUCT_GROUP[p] && gruposPresentes.has(PRODUCT_GROUP[p])) return;
+      if (/^(desconhecido|nd|copo|agua quente)$/i.test(pubNorm(p))) return;
+      const s = seg.get(p), mediaSeg = s ? s.soma / s.n : null, mediaGlobal = g.soma / g.n;
+      const foco = pubBate(reFoco, p);
+      let score = (mediaSeg !== null ? mediaSeg : mediaGlobal * 0.5) * (foco ? 1.6 : 1) + (foco ? 0.3 : 0);
+      if (mediaSeg === null && !foco) score *= 0.5;
+      if (inverno && subfamiliaLabel(p) === 'Bebidas') score *= 0.8; // menos bebidas frias no outono/inverno
+      if (score < 0.3) return;
+      const motivo = mediaSeg !== null
+        ? `vende ${pubFmt1(mediaSeg)}/sem. nos outros locais ${segmento ? 'deste perfil' : ''} (${s.n} ${s.n === 1 ? 'local' : 'locais'})`
+        : `vende ${pubFmt1(mediaGlobal)}/sem. noutros locais`;
+      candidatos.push({ p, score, foco, motivo });
+    });
+    candidatos.sort((a, b) => b.score - a.score);
+
+    // 2) Mais vendidos aqui, comparados com o perfil
+    const top = Array.from(m.prod.entries()).filter(([p]) => doTipo(p)).sort((a, b) => b[1].qSem - a[1].qSem).slice(0, 6)
+      .map(([p, b]) => { const s = seg.get(p); return { p, qSem: b.qSem, mediaSeg: s ? s.soma / s.n : null }; });
+
+    // 3) A rever: no layout (snacks) mas roda pouco aqui, ou não combina com o público
+    const rever = [];
+    if (tipo === 'snacks' && m.temLayout) m.noLayout.forEach((canais, p) => {
+      const qSem = (m.prod.get(p) || {}).qSem || 0;
+      const evitar = pubBate(reEvitar, p) && qSem < canais * 2; // fora do perfil, mas se vende bem fica
+      const lento = !pouco && qSem < Math.max(1, canais * 0.75);
+      if (!evitar && !lento) return;
+      const s = seg.get(p);
+      rever.push({ p, canais, qSem, evitar, mediaSeg: s ? s.soma / s.n : null });
+    });
+    rever.sort((a, b) => (b.evitar - a.evitar) || (a.qSem / a.canais - b.qSem / b.canais));
+    return { m, experimentar: candidatos.slice(0, 7), top, rever: rever.slice(0, 7), pouco };
+  }
+
+  function renderPublicoResumo() {
+    const linhas = (pubPerfis.locais || []).map(l => {
+      const seg = pubPerfis.segmentos[l.segmento];
+      const m = pubMetricasLocal(l, null);
+      return { l, seg, m };
+    }).sort((a, b) => b.m.vSem - a.m.vSem);
+    document.getElementById('pubResumoWrap').innerHTML = `<table><thead><tr><th>Local</th><th>Tipo de espaço</th><th>Máquinas</th><th class="num">Receita/semana</th><th class="num">Fim de semana</th><th class="num">Hora de pico</th></tr></thead><tbody>
+      ${linhas.map(({ l, seg, m }) => `<tr data-pub="${escapeHtml(l.id)}" style="cursor:pointer;${l.id === pubSel ? 'background:#FFF4E2;' : ''}">
+        <td><b>${escapeHtml(l.nome)}</b></td>
+        <td>${seg ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${seg.cor};margin-right:6px;"></span>${escapeHtml(seg.nome)}` : '<span style="color:var(--muted);">sem perfil</span>'}</td>
+        <td style="font-size:12px;">${(l.maquinas || []).map(x => escapeHtml(x) + maqTag(x)).join(' ')}</td>
+        <td class="num">${m.vSem ? fmtEUR(m.vSem) : '—'}</td>
+        <td class="num">${m.pctFds === null ? '—' : Math.round(m.pctFds * 100) + ' %'}</td>
+        <td class="num">${m.horaPico === null ? '—' : m.horaPico + 'h'}</td></tr>`).join('')}
+    </tbody></table>`;
+    document.querySelectorAll('#pubResumoWrap tr[data-pub]').forEach(tr => tr.addEventListener('click', () => {
+      pubSel = tr.dataset.pub; document.getElementById('pubLocal').value = pubSel; renderPublico();
+      document.getElementById('pubDetalhe').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+  }
+
+  function pubBlocoTipo(local, tipo) {
+    const r = pubSugestoes(local, tipo);
+    const titulo = tipo === 'cafe' ? 'Bebidas quentes' : 'Snacks e bebidas frias';
+    const nomeMaq = r.m.maqs.map(escapeHtml).join(', ');
+    const semDados = !r.m.prod.size;
+    const linhaExp = (c) => `<tr><td>${escapeHtml(c.p)}${c.foco ? ' <span class="maq-tag" style="background:#E6F4EA;color:#1E6B30;">perfil</span>' : ''}</td><td style="font-size:12px;color:var(--muted);">${escapeHtml(c.motivo)}</td></tr>`;
+    const linhaTop = (t) => {
+      let comp = '';
+      if (t.mediaSeg !== null && t.mediaSeg > 0) { const rel = t.qSem / t.mediaSeg; comp = rel >= 1.3 ? `<span style="color:var(--positive);">acima do perfil</span>` : rel <= 0.7 ? `<span style="color:var(--negative);">abaixo do perfil</span>` : 'na média'; }
+      return `<tr><td>${escapeHtml(t.p)}</td><td class="num">${pubFmt1(t.qSem)}</td><td style="font-size:12px;">${comp}</td></tr>`;
+    };
+    const linhaRever = (x) => `<tr><td>${escapeHtml(x.p)}</td><td class="num">${x.canais}</td><td class="num">${pubFmt1(x.qSem)}</td><td style="font-size:12px;color:var(--muted);">${x.evitar ? 'pouco a ver com este público' : 'roda pouco para os canais que ocupa'}${x.mediaSeg ? ` · perfil: ${pubFmt1(x.mediaSeg)}/sem.` : ''}</td></tr>`;
+    return `<div class="panel full">
+      <h2 style="margin-bottom:4px;">${titulo} <span style="font-weight:400;color:var(--muted);font-size:12.5px;">· ${nomeMaq}${r.m.dias ? ` · ${r.m.dias} dias de vendas neste local` : ''}</span></h2>
+      ${r.pouco ? '<div style="font-size:12px;color:#C7710A;margin-bottom:8px;">Pouco tempo neste local: as sugestões apoiam-se sobretudo no perfil e nos outros locais.</div>' : ''}
+      ${semDados && !r.experimentar.length ? '<div class="state small">Sem vendas registadas para esta máquina na base de dados.</div>' : `
+      <div class="grid-2" style="grid-template-columns:1fr 1fr;margin-top:10px;">
+        <div><div style="font-weight:600;font-size:13px;margin-bottom:6px;">Experimentar aqui</div>
+          ${r.experimentar.length ? `<div class="table-wrap cards-mobile"><table><thead><tr><th>Produto</th><th>Porquê</th></tr></thead><tbody>${r.experimentar.map(linhaExp).join('')}</tbody></table></div>` : '<div class="state small">Nada a sugerir do catálogo atual.</div>'}
+          ${tipo === 'cafe' ? '<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Bebidas quentes: só se o modelo da máquina tiver a receita e os solúveis.</div>' : ''}</div>
+        <div><div style="font-weight:600;font-size:13px;margin-bottom:6px;">Mais vendidos aqui</div>
+          ${r.top.length ? `<div class="table-wrap cards-mobile"><table><thead><tr><th>Produto</th><th class="num">Un./semana</th><th>vs. perfil</th></tr></thead><tbody>${r.top.map(linhaTop).join('')}</tbody></table></div>` : '<div class="state small">Sem vendas.</div>'}</div>
+      </div>
+      ${tipo === 'snacks' ? `<div style="font-weight:600;font-size:13px;margin:10px 0 6px;">A rever no layout</div>
+        ${r.rever.length ? `<div class="table-wrap cards-mobile"><table><thead><tr><th>Produto</th><th class="num">Canais</th><th class="num">Un./semana</th><th>Motivo</th></tr></thead><tbody>${r.rever.map(linhaRever).join('')}</tbody></table></div>` : `<div class="state small">${r.m.temLayout ? 'Nada a rever: tudo roda bem.' : 'Layout atual indisponível.'}</div>`}` : ''}`}
+    </div>`;
+  }
+
+  function renderPublicoDetalhe() {
+    const el = document.getElementById('pubDetalhe');
+    const local = (pubPerfis.locais || []).find(l => l.id === pubSel);
+    if (!local) { el.innerHTML = ''; return; }
+    const seg = pubPerfis.segmentos[local.segmento];
+    const mes = Number(pubDados.hoje.slice(5, 7)), inverno = mes >= 11 || mes <= 3;
+    const tipos = ['snacks', 'cafe'].filter(t => (local.maquinas || []).some(m => !MAQUINAS_EXCLUIDAS.has(m) && (isSnackMachine(m) ? 'snacks' : 'cafe') === t));
+    const m = pubMetricasLocal(local, null);
+    el.innerHTML = `
+      <div class="panel full" style="border-top:4px solid ${seg ? seg.cor : 'var(--line)'};">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:baseline;">
+          <h2 style="margin:0;">${escapeHtml(local.nome)}</h2>
+          <span style="font-size:13px;font-weight:600;color:${seg ? seg.cor : 'var(--muted)'};">${seg ? escapeHtml(seg.nome) : 'Sem perfil definido'}</span>
+        </div>
+        ${local.obs ? `<div style="font-size:12.5px;margin-top:6px;background:#FFF4E2;border-radius:4px;padding:6px 10px;">${escapeHtml(local.obs)}</div>` : ''}
+        ${seg ? `<div class="grid-2" style="grid-template-columns:1fr 1fr;margin:12px 0 4px;">
+          <div style="font-size:13px;line-height:1.55;"><b>Quem compra</b><br>${escapeHtml(seg.publico)}<br><br><b>Quando</b><br>${escapeHtml(seg.horarios)}</div>
+          <div style="font-size:13px;line-height:1.55;"><b>O que procura</b><ul style="margin:4px 0 0;padding-left:18px;">${seg.procura.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>
+        </div>
+        <div style="font-size:12.5px;margin:10px 0 6px;"><b>${inverno ? 'Agora (outono/inverno)' : 'Agora (primavera/verão)'}:</b> ${escapeHtml(inverno ? seg.inverno : seg.verao)}</div>` : '<div class="state small">Este local ainda não tem perfil no documento de contextos.</div>'}
+        ${m.vSem ? `<div style="font-size:12px;color:var(--muted);margin-top:8px;">Últimas ${PUB_SEMANAS} semanas: ${fmtEUR(m.vSem)}/semana · ${fmtInt(Math.round(m.qSem))} vendas/semana${m.pctFds !== null ? ` · ${Math.round(m.pctFds * 100)} % ao fim de semana` : ''}${m.horaPico !== null ? ` · pico às ${m.horaPico}h` : ''}</div>` : ''}
+      </div>
+      ${pubDados.erro ? `<div class="panel full"><div class="state small error">Vendas da base de dados indisponíveis (${escapeHtml(pubDados.erro)}). Fica só o perfil.</div></div>` : tipos.map(t => pubBlocoTipo(local, t)).join('')}
+      ${seg && seg.ideias && seg.ideias.length ? `<div class="panel full"><h2>Ideias de produtos novos para este público</h2>
+        <div style="font-size:12px;color:var(--muted);margin:-8px 0 8px;">Fora do catálogo atual ou a testar: para decidir com os fornecedores.</div>
+        <ul style="margin:0 0 6px;padding-left:18px;font-size:13px;line-height:1.6;">${seg.ideias.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}`;
+  }
+
+  function renderPublico() {
+    if (!pubPerfis || !pubDados) return;
+    const sel = document.getElementById('pubLocal');
+    if (!sel.options.length) sel.innerHTML = (pubPerfis.locais || []).map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.nome)}</option>`).join('');
+    if (!pubSel) pubSel = (pubPerfis.locais || [])[0] && pubPerfis.locais[0].id;
+    sel.value = pubSel;
+    renderPublicoResumo();
+    renderPublicoDetalhe();
+  }
+
+  async function loadPublicoView() {
+    if (!pubEventosLigados) {
+      pubEventosLigados = true;
+      document.getElementById('pubLocal').addEventListener('change', (e) => { pubSel = e.target.value; renderPublico(); });
+    }
+    try {
+      await carregarPerfisPublico();
+      if (!pubPerfis) throw new Error('não foi possível ler admin/perfis_publico.json');
+      if (!pubDados || pubDados.hoje !== todayStr()) {
+        document.getElementById('pubResumoWrap').innerHTML = '<div class="state small">a carregar vendas das últimas 8 semanas…</div>';
+        await carregarPublicoDados();
+      }
+      renderPublico();
+    } catch (err) {
+      document.getElementById('pubResumoWrap').innerHTML = `<div class="state small error">Erro: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
   async function loadMaquinasView() {
     if (!maqEventosLigados) {
       maqEventosLigados = true;
       document.getElementById('maqFiltro').addEventListener('change', renderMaquinas);
     }
     try {
-      await carregarMaquinas();
+      await Promise.all([carregarMaquinas(), carregarPerfisPublico()]);
       renderMaquinas();
     } catch (err) {
       document.getElementById('maqGrid').innerHTML = `<div class="state small error">Erro: ${escapeHtml(err.message)}</div>`;
@@ -7033,6 +7334,7 @@
       if (btn.dataset.view === 'stocks') loadStocksView();
       if (btn.dataset.view === 'reposicao') loadReposicaoView();
       if (btn.dataset.view === 'produtos') loadProdutosView();
+      if (btn.dataset.view === 'publico') loadPublicoView();
       if (btn.dataset.view === 'financeiro') loadFinanceiroView();
       if (btn.dataset.view === 'smartcake') loadSmartcakeView();
       if (btn.dataset.view === 'tarefas') loadTarefasView();
