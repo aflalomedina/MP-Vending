@@ -1,14 +1,13 @@
 {
-  "nota": "Perfil de público de cada local (fonte: documento 'Contextos Máquinas' do projeto, dez 2026). O perfil é do ESPAÇO: quando uma máquina muda de local, atualizar aqui a lista 'maquinas' do local. Padrões 'foco'/'evitar' são expressões regulares em minúsculas e sem acentos, comparadas com o nome do produto.",
+  "nota": "Perfil de público de cada local (fonte: documento 'Contextos Máquinas' do projeto, dez 2026). Só entram na proposta os locais com máquina de snacks (bebidas quentes não têm margem de manobra). O perfil é do ESPAÇO: quando uma máquina muda de local, atualizar aqui a lista 'maquinas' do local. Padrões 'foco'/'evitar' são expressões regulares em minúsculas e sem acentos, comparadas com o nome do produto.",
   "atualizadoEm": "2026-12-13",
   "segmentos": {
     "obras": {
       "nome": "Obras – Construção Civil",
       "cor": "#C7710A",
       "publico": "Trabalhadores da construção civil: maioritariamente homens dos 20 aos 60 anos, trabalho físico pesado e muitas vezes ao ar livre. As equipas mudam ao longo da obra. Sensíveis ao preço e fiéis a marcas conhecidas.",
-      "horarios": "Picos às 7h30–9h (café antes de começar), na pausa das 10h, depois do almoço (13h–14h) e na pausa da tarde (16h). Pouco ou nada ao fim de semana.",
+      "horarios": "Picos às 7h30–9h (antes de começar), na pausa das 10h, depois do almoço (13h–14h) e na pausa da tarde (16h). Pouco ou nada ao fim de semana.",
       "procura": [
-        "Café forte e rápido (curto/longo) logo de manhã",
         "Saciar a fome: salgados frescos, sandes, bola de carne, lanches",
         "Energéticas e refrigerantes com açúcar",
         "Água, sobretudo no verão",
@@ -16,17 +15,14 @@
       ],
       "focoSnacks": "bola de carne|lanche|sande|empada|chouri|hell|energ|coca|guaran|agua|frisumo|sumol|batata|amendoi|trik|kit kat|lion|twix|mars|snickers|croissant|folhado|bueno|brownie",
       "evitarSnacks": "tisana|cha verde|marinheiras|chia|frubis|maca desidrat|bolacha fit|crispy bar|tortitas",
-      "focoCafe": "cafe curto|cafe longo|cafe normal|galao|cafe c/ chocolate|capuccino$|capuccino c/ chocolate|chocolate forte",
-      "evitarCafe": "",
-      "inverno": "Vendem-se menos refrigerantes e água: reduzir canais duplicados/triplicados de Coca-Cola e Guaraná e dar esses canais a salgados e chocolates. Na máquina de café, destacar cappuccino, galão e chocolate quente.",
+      "inverno": "Vendem-se menos refrigerantes e água: reduzir canais duplicados/triplicados de Coca-Cola e Guaraná e dar esses canais a salgados e chocolates.",
       "verao": "Água e bebidas frias em vários canais (água 50cl em 2–3 canais), ice tea e energéticas. Cuidado com chocolates em máquinas expostas ao calor.",
       "ideias": [
         "Água de 75cl ou 1,5L no verão, para levar para a frente de obra",
         "Bebidas isotónicas (tipo Aquarius/Powerade) para repor sais no calor",
         "Monster ou Red Bull como alternativa mais cara à Hell",
         "Sandes maiores, baguetes e tostas nos frescos",
-        "Barras proteicas de tamanho grande",
-        "Na máquina de café, uma tecla de café duplo/forte"
+        "Barras proteicas de tamanho grande"
       ]
     },
     "industria": {
@@ -36,15 +32,12 @@
       "horarios": "Picos concentrados nas pausas de turno (meio da manhã, almoço, meio da tarde) e no início de cada turno.",
       "procura": [
         "Rapidez: produtos que se compram e consomem numa pausa de 10 minutos",
-        "Café e bebidas quentes nas pausas",
         "Variedade de doces e salgados, para não cansar quem compra todos os dias",
         "Algumas opções mais leves (iogurte líquido, bolachas, barras de cereais)"
       ],
       "focoSnacks": "bola de carne|lanche|sande|empada|croissant|bolo|bitee|kit kat|lion|twix|bueno|batata|amendoi|coca|agua|ice tea|fuze|iogurte|santal|sante|bolacha|wafer|cookies",
       "evitarSnacks": "",
-      "focoCafe": "cafe curto|cafe longo|cafe normal|galao|capuccino|cafe c/ chocolate|descafeinado",
-      "evitarCafe": "",
-      "inverno": "Reforçar bebidas quentes e salgados; menos canais de refrigerantes e água.",
+      "inverno": "Reforçar salgados e bolos; menos canais de refrigerantes e água.",
       "verao": "Mais água, ice tea e bebidas frias; cuidado com chocolates se a máquina estiver num pavilhão quente.",
       "ideias": [
         "Rodar 1–2 produtos novos por mês para combater a monotonia (o público é sempre o mesmo)",
@@ -66,8 +59,6 @@
       ],
       "focoSnacks": "agua|barra|sante|go on|crispy bar|frubis|amendoi|iogurte|tisana|santal|zero",
       "evitarSnacks": "coca cola original|guaran|kinder|twix|mars|snickers|lion|brownie|zebra|croissant|folhado|cookies|mega sweet",
-      "focoCafe": "cafe curto|cafe longo|cafe normal|descafeinado|cha|galao|leite com cafe|^leite$",
-      "evitarCafe": "chocolate|capuccino de|caramelo|mocaccino|moccaccino",
       "inverno": "Chá e descafeinado ganham peso ao fim do dia; o café pré-treino mantém-se o ano todo.",
       "verao": "Menos bebidas quentes depois do treino: é a altura em que faria mais falta água e bebidas frias.",
       "ideias": [
@@ -90,8 +81,6 @@
       ],
       "focoSnacks": "agua|tisana|frubis|maca|marinheiras|chia|sante|iogurte",
       "evitarSnacks": "coca|guaran|hell|energ|kinder|twix|mars|snickers|lion|brownie|batata",
-      "focoCafe": "cha|descafeinado|galao|^leite$|leite com cafe",
-      "evitarCafe": "chocolate|capuccino de|caramelo|mocaccino|moccaccino",
       "inverno": "Infusões quentes (gengibre, limão, frutos vermelhos) em destaque.",
       "verao": "Bebidas frias e água fazem mais falta do que bebidas quentes.",
       "ideias": [
@@ -114,9 +103,7 @@
       ],
       "focoSnacks": "kinder|bueno|kit kat|twix|lion|mars|snickers|oreo|mega sweet|vidal|coca|guaran|7up|fuze|ice tea|frisumo|sumol|agua|trik|bitee|croissant|brownie|cookies|kings|wafer|poker|sande|lanche|bola de carne|zebra|bolo",
       "evitarSnacks": "hell|energ",
-      "focoCafe": "chocolate|leite c/ chocolate|capuccino|cafe c/ chocolate|mocaccino|moccaccino|cafe curto|cafe longo",
-      "evitarCafe": "",
-      "inverno": "Chocolate quente e cappuccino na máquina de café; sumos e refrigerantes continuam a vender por causa do público jovem.",
+      "inverno": "Sumos e refrigerantes continuam a vender por causa do público jovem; reforçar chocolates e bolos para as tardes frias.",
       "verao": "Mais bebidas frias e água, sobretudo nos dias de torneio.",
       "ideias": [
         "Combinar com a loja o calendário dos campeonatos e reforçar o stock na sexta-feira antes",
@@ -140,8 +127,6 @@
       ],
       "focoSnacks": "",
       "evitarSnacks": "",
-      "focoCafe": "cafe curto|cafe longo|cafe normal|descafeinado|capuccino|mocaccino|moccaccino|caramelo|cafe c/ chocolate",
-      "evitarCafe": "",
       "inverno": "Bebidas quentes de sobremesa (mocaccino, cappuccino aromatizado) vendem melhor no frio.",
       "verao": "Menos bebidas quentes; o expresso pós-refeição mantém-se.",
       "ideias": [
@@ -152,22 +137,159 @@
     }
   },
   "locais": [
-    { "id": "crossfit-foz", "nome": "Recepção (Cross Fit Foz)", "maquinas": ["001"], "segmento": "ginasio", "obs": "5 % de comissão. Vende fora do horário 8h–18h: ter isso em conta nos alertas de \"sem vendas\"." },
-    { "id": "central-park", "nome": "Central Park", "maquinas": ["002", "002-S"], "segmento": "obras" },
-    { "id": "gondomar-premium", "nome": "Gondomar Premium", "maquinas": ["003", "003-S"], "segmento": "obras", "obs": "5 % de comissão." },
-    { "id": "guifoes", "nome": "Guifões - Green Park", "maquinas": ["004", "018"], "segmento": "obras", "obs": "018 (ex-Divmac): manter 4 a 5 canais de frescos Smartcake." },
-    { "id": "estudio-yoga", "nome": "Estúdio de Yoga", "maquinas": ["005"], "segmento": "yoga", "obs": "Regime de aluguer (100 €/mês + IVA): as vendas da 005 estão fora dos reports." },
-    { "id": "blue-sky", "nome": "Blue Sky Gondomar", "maquinas": ["006", "006-S"], "segmento": "obras" },
-    { "id": "nogueira", "nome": "Nogueira - Perafita", "maquinas": ["007", "007-S"], "segmento": "industria" },
-    { "id": "oasis", "nome": "Oasis - Edinorte", "maquinas": ["008", "008-S"], "segmento": "obras" },
-    { "id": "dcasa", "nome": "D'Casa Gondomar", "maquinas": ["009", "009-S"], "segmento": "obras" },
-    { "id": "bosque", "nome": "Bosque - Adopthouse", "maquinas": ["010", "014"], "segmento": "obras" },
-    { "id": "jardins-oriente", "nome": "Jardins do Oriente", "maquinas": ["011", "013"], "segmento": "obras" },
-    { "id": "aguas-santas", "nome": "Águas Santas", "maquinas": ["012"], "segmento": "obras" },
-    { "id": "house-factory", "nome": "House Factory (Refeitório)", "maquinas": ["015", "016"], "segmento": "obras" },
-    { "id": "arkay-gaia", "nome": "Arkay - Gaia", "maquinas": ["017", "019"], "segmento": "loja-pokemon", "obs": "Por vezes há campeonatos de cartas ao fim de semana. 017 (ex-Divmac): manter 4 a 5 canais de frescos Smartcake." },
-    { "id": "douromar-gaia", "nome": "Douromar - Gaia", "maquinas": ["020"], "segmento": "obras" },
-    { "id": "melt", "nome": "Melt Porto", "maquinas": ["021"], "segmento": "restaurante-universitario", "obs": "Vende sobretudo depois das refeições, incluindo à noite e ao fim de semana." },
-    { "id": "hotel-fenix", "nome": "Hotel Fénix", "maquinas": ["022"], "segmento": null, "obs": "Sem perfil no documento de contextos e sem telemetria. Falta definir o público." }
+    {
+      "id": "crossfit-foz",
+      "nome": "Recepção (Cross Fit Foz)",
+      "maquinas": [
+        "001"
+      ],
+      "segmento": "ginasio",
+      "obs": "5 % de comissão. Vende fora do horário 8h–18h: ter isso em conta nos alertas de \"sem vendas\"."
+    },
+    {
+      "id": "central-park",
+      "nome": "Central Park",
+      "maquinas": [
+        "002",
+        "002-S"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "gondomar-premium",
+      "nome": "Gondomar Premium",
+      "maquinas": [
+        "003",
+        "003-S"
+      ],
+      "segmento": "obras",
+      "obs": "5 % de comissão."
+    },
+    {
+      "id": "guifoes",
+      "nome": "Guifões - Green Park",
+      "maquinas": [
+        "004",
+        "018"
+      ],
+      "segmento": "obras",
+      "obs": "018 (ex-Divmac): manter 4 a 5 canais de frescos Smartcake."
+    },
+    {
+      "id": "estudio-yoga",
+      "nome": "Estúdio de Yoga",
+      "maquinas": [
+        "005"
+      ],
+      "segmento": "yoga",
+      "obs": "Regime de aluguer (100 €/mês + IVA): as vendas da 005 estão fora dos reports."
+    },
+    {
+      "id": "blue-sky",
+      "nome": "Blue Sky Gondomar",
+      "maquinas": [
+        "006",
+        "006-S"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "nogueira",
+      "nome": "Nogueira - Perafita",
+      "maquinas": [
+        "007",
+        "007-S"
+      ],
+      "segmento": "industria"
+    },
+    {
+      "id": "oasis",
+      "nome": "Oasis - Edinorte",
+      "maquinas": [
+        "008",
+        "008-S"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "dcasa",
+      "nome": "D'Casa Gondomar",
+      "maquinas": [
+        "009",
+        "009-S"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "bosque",
+      "nome": "Bosque - Adopthouse",
+      "maquinas": [
+        "010",
+        "014"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "jardins-oriente",
+      "nome": "Jardins do Oriente",
+      "maquinas": [
+        "011",
+        "013"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "aguas-santas",
+      "nome": "Águas Santas",
+      "maquinas": [
+        "012"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "house-factory",
+      "nome": "House Factory (Refeitório)",
+      "maquinas": [
+        "015",
+        "016"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "arkay-gaia",
+      "nome": "Arkay - Gaia",
+      "maquinas": [
+        "017",
+        "019"
+      ],
+      "segmento": "loja-pokemon",
+      "obs": "Por vezes há campeonatos de cartas ao fim de semana. 017 (ex-Divmac): manter 4 a 5 canais de frescos Smartcake."
+    },
+    {
+      "id": "douromar-gaia",
+      "nome": "Douromar - Gaia",
+      "maquinas": [
+        "020"
+      ],
+      "segmento": "obras"
+    },
+    {
+      "id": "melt",
+      "nome": "Melt Porto",
+      "maquinas": [
+        "021"
+      ],
+      "segmento": "restaurante-universitario",
+      "obs": "Vende sobretudo depois das refeições, incluindo à noite e ao fim de semana."
+    },
+    {
+      "id": "hotel-fenix",
+      "nome": "Hotel Fénix",
+      "maquinas": [
+        "022"
+      ],
+      "segmento": null,
+      "obs": "Sem perfil no documento de contextos e sem telemetria. Falta definir o público."
+    }
   ]
 }

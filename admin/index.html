@@ -1002,7 +1002,7 @@
     <div class="panel full">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
         <div>
-          <h2 style="margin:0 0 4px;">Público de cada local</h2>
+          <h2 style="margin:0 0 4px;">Público de cada local (máquinas de snacks)</h2>
           <div style="font-size:12px;color:var(--muted);max-width:720px;">
             Tipo de espaço e público de cada local (documento de contextos), com as vendas das últimas 8 semanas da base de dados.
             Uma máquina que mudou de local só conta desde que lá está. Carrega numa linha para ver as sugestões desse local.
@@ -7036,6 +7036,10 @@
       .then(r => r.ok ? r.json() : null).then(p => { pubPerfis = p; return p; }).catch(() => null);
     return pubPerfisPromise;
   }
+  // só máquinas de snacks entram na proposta (nas bebidas quentes não há margem de manobra)
+  const pubTemSnacks = (l) => (l.maquinas || []).some(m => isSnackMachine(m) && !MAQUINAS_EXCLUIDAS.has(m) && !MAQUINAS_OFFLINE[m]);
+  const pubLocaisSnacks = () => (pubPerfis.locais || []).filter(pubTemSnacks);
+  let pubOport = null, pubSoLocal = true;
   function pubLocalDaMaquina(mat) {
     return pubPerfis && (pubPerfis.locais || []).find(l => (l.maquinas || []).includes(mat)) || null;
   }
@@ -7200,16 +7204,16 @@
   }
 
   function renderPublicoResumo() {
-    const linhas = (pubPerfis.locais || []).map(l => {
+    const linhas = pubLocaisSnacks().map(l => {
       const seg = pubPerfis.segmentos[l.segmento];
-      const m = pubMetricasLocal(l, null);
+      const m = pubMetricasLocal(l, 'snacks');
       return { l, seg, m };
     }).sort((a, b) => b.m.vSem - a.m.vSem);
-    document.getElementById('pubResumoWrap').innerHTML = `<table><thead><tr><th>Local</th><th>Tipo de espaço</th><th>Máquinas</th><th class="num">Receita/semana</th><th class="num">Fim de semana</th><th class="num">Hora de pico</th></tr></thead><tbody>
+    document.getElementById('pubResumoWrap').innerHTML = `<table><thead><tr><th>Local</th><th>Tipo de espaço</th><th>Snacks</th><th class="num">Receita/semana</th><th class="num">Fim de semana</th><th class="num">Hora de pico</th></tr></thead><tbody>
       ${linhas.map(({ l, seg, m }) => `<tr data-pub="${escapeHtml(l.id)}" style="cursor:pointer;${l.id === pubSel ? 'background:#FFF4E2;' : ''}">
         <td><b>${escapeHtml(l.nome)}</b></td>
         <td>${seg ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${seg.cor};margin-right:6px;"></span>${escapeHtml(seg.nome)}` : '<span style="color:var(--muted);">sem perfil</span>'}</td>
-        <td style="font-size:12px;">${(l.maquinas || []).map(x => escapeHtml(x) + maqTag(x)).join(' ')}</td>
+        <td style="font-size:12px;">${(l.maquinas || []).filter(x => isSnackMachine(x)).map(x => escapeHtml(x)).join(', ')}</td>
         <td class="num">${m.vSem ? fmtEUR(m.vSem) : '—'}</td>
         <td class="num">${m.pctFds === null ? '—' : Math.round(m.pctFds * 100) + ' %'}</td>
         <td class="num">${m.horaPico === null ? '—' : m.horaPico + 'h'}</td></tr>`).join('')}
@@ -7248,14 +7252,40 @@
     </div>`;
   }
 
+  // Oportunidades dos fornecedores (admin/oportunidades_fornecedores.json, atualizado todos os dias pela tarefa agendada)
+  function pubRenderOportunidades(local) {
+    if (!pubOport || !Array.isArray(pubOport.itens)) return '';
+    const hoje = pubDados.hoje;
+    const paraAqui = (it) => (it.locais || []).includes(local.id) || (it.segmentos || []).includes(local.segmento);
+    const itens = pubOport.itens.filter(it => !pubSoLocal || paraAqui(it))
+      .sort((a, b) => (paraAqui(b) - paraAqui(a)) || ((b.vistoPrimeiro || '') > (a.vistoPrimeiro || '') ? 1 : -1));
+    const fontes = (pubOport.fontes || []).map(f => `${escapeHtml(f.nome)}: ${f.estado === 'ok' ? 'revisto' : `<span style="color:var(--negative);">${escapeHtml(f.nota || 'sem acesso')}</span>`}`).join(' · ');
+    const preco = (it) => it.preco != null ? `${Number(it.preco).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} €` : '—';
+    const linha = (it) => {
+      const novo = it.vistoPrimeiro && it.vistoPrimeiro >= pubSomarDias(hoje, -2);
+      return `<tr><td>${it.url ? `<a href="${escapeHtml(it.url)}" target="_blank" rel="noopener">${escapeHtml(it.produto)}</a>` : escapeHtml(it.produto)}${novo ? ' <span class="maq-tag" style="background:#FFF4E2;color:#C7710A;">novo</span>' : ''}
+        <div style="font-size:11.5px;color:var(--muted);">${escapeHtml(it.fornecedor || '')}${it.tipo ? ' · ' + escapeHtml(it.tipo) : ''}</div></td>
+        <td class="num">${preco(it)}${it.desconto ? `<div style="font-size:11.5px;color:var(--positive);">−${escapeHtml(String(it.desconto))} %</div>` : ''}</td>
+        <td style="font-size:12.5px;">${escapeHtml(it.porque || '')}${it.comparacao ? `<div style="font-size:11.5px;color:var(--muted);">${escapeHtml(it.comparacao)}</div>` : ''}</td></tr>`;
+    };
+    return `<div class="panel full">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+        <h2 style="margin:0;">Oportunidades dos fornecedores para testar</h2>
+        <label style="font-size:12.5px;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="pubSoLocal" ${pubSoLocal ? 'checked' : ''}/> Só as que servem este local</label>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Revisão de ${escapeHtml(pubOport.atualizadoEm || '—')} · ${fontes}. Preços por unidade, sem IVA, tal como aparecem no site.</div>
+      ${itens.length ? `<div class="table-wrap cards-mobile" style="max-height:520px;overflow-y:auto;"><table><thead><tr><th>Produto</th><th class="num">Preço/un.</th><th>Porquê testar</th></tr></thead><tbody>${itens.map(linha).join('')}</tbody></table></div>` : '<div class="state small">Nenhuma oportunidade para este tipo de público na última revisão.</div>'}
+    </div>`;
+  }
+
   function renderPublicoDetalhe() {
     const el = document.getElementById('pubDetalhe');
     const local = (pubPerfis.locais || []).find(l => l.id === pubSel);
     if (!local) { el.innerHTML = ''; return; }
     const seg = pubPerfis.segmentos[local.segmento];
     const mes = Number(pubDados.hoje.slice(5, 7)), inverno = mes >= 11 || mes <= 3;
-    const tipos = ['snacks', 'cafe'].filter(t => (local.maquinas || []).some(m => !MAQUINAS_EXCLUIDAS.has(m) && (isSnackMachine(m) ? 'snacks' : 'cafe') === t));
-    const m = pubMetricasLocal(local, null);
+    const tipos = pubTemSnacks(local) ? ['snacks'] : [];
+    const m = pubMetricasLocal(local, 'snacks');
     el.innerHTML = `
       <div class="panel full" style="border-top:4px solid ${seg ? seg.cor : 'var(--line)'};">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:baseline;">
@@ -7268,19 +7298,23 @@
           <div style="font-size:13px;line-height:1.55;"><b>O que procura</b><ul style="margin:4px 0 0;padding-left:18px;">${seg.procura.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>
         </div>
         <div style="font-size:12.5px;margin:10px 0 6px;"><b>${inverno ? 'Agora (outono/inverno)' : 'Agora (primavera/verão)'}:</b> ${escapeHtml(inverno ? seg.inverno : seg.verao)}</div>` : '<div class="state small">Este local ainda não tem perfil no documento de contextos.</div>'}
-        ${m.vSem ? `<div style="font-size:12px;color:var(--muted);margin-top:8px;">Últimas ${PUB_SEMANAS} semanas: ${fmtEUR(m.vSem)}/semana · ${fmtInt(Math.round(m.qSem))} vendas/semana${m.pctFds !== null ? ` · ${Math.round(m.pctFds * 100)} % ao fim de semana` : ''}${m.horaPico !== null ? ` · pico às ${m.horaPico}h` : ''}</div>` : ''}
+        ${m.vSem ? `<div style="font-size:12px;color:var(--muted);margin-top:8px;">Snacks, últimas ${PUB_SEMANAS} semanas: ${fmtEUR(m.vSem)}/semana · ${fmtInt(Math.round(m.qSem))} vendas/semana${m.pctFds !== null ? ` · ${Math.round(m.pctFds * 100)} % ao fim de semana` : ''}${m.horaPico !== null ? ` · pico às ${m.horaPico}h` : ''}</div>` : ''}
       </div>
       ${pubDados.erro ? `<div class="panel full"><div class="state small error">Vendas da base de dados indisponíveis (${escapeHtml(pubDados.erro)}). Fica só o perfil.</div></div>` : tipos.map(t => pubBlocoTipo(local, t)).join('')}
+      ${pubRenderOportunidades(local)}
       ${seg && seg.ideias && seg.ideias.length ? `<div class="panel full"><h2>Ideias de produtos novos para este público</h2>
         <div style="font-size:12px;color:var(--muted);margin:-8px 0 8px;">Fora do catálogo atual ou a testar: para decidir com os fornecedores.</div>
         <ul style="margin:0 0 6px;padding-left:18px;font-size:13px;line-height:1.6;">${seg.ideias.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}`;
+    const cb = document.getElementById('pubSoLocal');
+    if (cb) cb.addEventListener('change', () => { pubSoLocal = cb.checked; renderPublicoDetalhe(); });
   }
 
   function renderPublico() {
     if (!pubPerfis || !pubDados) return;
     const sel = document.getElementById('pubLocal');
-    if (!sel.options.length) sel.innerHTML = (pubPerfis.locais || []).map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.nome)}</option>`).join('');
-    if (!pubSel) pubSel = (pubPerfis.locais || [])[0] && pubPerfis.locais[0].id;
+    const locs = pubLocaisSnacks();
+    if (!sel.options.length) sel.innerHTML = locs.map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.nome)}</option>`).join('');
+    if (!pubSel || !locs.some(l => l.id === pubSel)) pubSel = locs[0] && locs[0].id;
     sel.value = pubSel;
     renderPublicoResumo();
     renderPublicoDetalhe();
@@ -7294,6 +7328,7 @@
     try {
       await carregarPerfisPublico();
       if (!pubPerfis) throw new Error('não foi possível ler admin/perfis_publico.json');
+      if (!pubOport) pubOport = await fetch('/admin/oportunidades_fornecedores.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
       if (!pubDados || pubDados.hoje !== todayStr()) {
         document.getElementById('pubResumoWrap').innerHTML = '<div class="state small">a carregar vendas das últimas 8 semanas…</div>';
         await carregarPublicoDados();

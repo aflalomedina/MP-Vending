@@ -1,0 +1,261 @@
+{
+  "nota": "Revisão diária dos sites dos fornecedores (tarefa agendada). Só snacks e bebidas frias. Preços por unidade, sem IVA, como aparecem no site (\"desde\"). Itens que deixam de aparecer durante 14 dias saem da lista.",
+  "atualizadoEm": "2026-12-13",
+  "fontes": [
+    {
+      "nome": "Distribución Mayorista",
+      "url": "https://distribucionmayorista.online",
+      "estado": "ok"
+    },
+    {
+      "nome": "Vendin-Go",
+      "url": "https://vendin-go.com",
+      "estado": "sem acesso",
+      "nota": "o site recusa leitura automática"
+    }
+  ],
+  "itens": [
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Dr Pepper Classic Sleek 330 ml",
+      "preco": 0.35,
+      "url": "https://distribucionmayorista.online/es/bebidas-vending/4013-dr-pepper-classic-sleek-330-ml-8435185944009.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "obras",
+        "loja-pokemon"
+      ],
+      "porque": "Refrigerante de marca conhecida e mais barato do que os que temos; formato sleek igual à 7Up.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 30,
+      "unidadesCaixa": 24,
+      "comparacao": "Custo atual: 7Up Sleek 0,43 €, Coca-Cola lata 0,45–0,66 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Dr Pepper Cherry Sleek 330 ml",
+      "preco": 0.35,
+      "url": "https://distribucionmayorista.online/es/bebidas-vending/4002-dr-pepper-cherry-sleek-330-ml-8435185954626.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Sabor diferente, apelativo para o público jovem da loja Pokémon.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 30,
+      "unidadesCaixa": 24
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Dr Pepper Zero Sugar Sleek 330 ml",
+      "preco": 0.35,
+      "url": "https://distribucionmayorista.online/es/bebidas-vending/4001-dr-pepper-zero-sugar-sleek-330-ml-8435185953711.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "industria"
+      ],
+      "porque": "Opção sem açúcar para quem compra todos os dias na fábrica.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 30,
+      "unidadesCaixa": 24
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Red Bull 250 ml",
+      "preco": 0.88,
+      "url": "https://distribucionmayorista.online/es/bebidas-energeticas/255-red-bull-250ml-9002490100070.html",
+      "tipo": "oferta vending",
+      "segmentos": [
+        "obras"
+      ],
+      "porque": "Energética de marca, mais cara do que a Hell mas permite um preço de venda mais alto. Testar num canal em obras onde a Hell vende bem.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "unidadesCaixa": 24,
+      "comparacao": "Custo atual: Hell 250 ml 0,56–0,64 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Snack Crunch Nestlé 33 g",
+      "preco": 0.32,
+      "url": "https://distribucionmayorista.online/es/chocolatinas/392-snack-crunch-nestle-33g-7613036257169.html",
+      "tipo": "destacado",
+      "segmentos": [
+        "obras",
+        "industria",
+        "loja-pokemon"
+      ],
+      "porque": "Chocolate de marca mais barato do que o Kit Kat e o Lion: dá mais margem ao mesmo preço de venda.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "unidadesCaixa": 30,
+      "comparacao": "Custo atual: Kit Kat 0,47 €, Lion 0,45 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Cuadrado de Trufa 74 g Dulcesol",
+      "preco": 0.432,
+      "url": "https://distribucionmayorista.online/es/bolleria/505-cuadrado-de-trufa-74g-dulcesol-8410087141312.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "obras",
+        "industria"
+      ],
+      "porque": "Bolo da mesma marca da Zebra, que já vende nas obras; boa alternativa para rodar sortido.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 5,
+      "unidadesCaixa": 36,
+      "comparacao": "Custo atual: Dulcesol Zebra 0,33 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Apetinas Ketchup 35 g Tosfrit",
+      "preco": 0.455,
+      "url": "https://distribucionmayorista.online/es/snacks-extrusionados/2184-apetinas-ketchup-35g-tosfrit-8422114710972.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "obras"
+      ],
+      "porque": "Salgado diferente das batatas habituais, a preço semelhante.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 15,
+      "unidadesCaixa": 20,
+      "comparacao": "Custo atual: Batatas Super Douradas 40 g 0,50 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Chaskis Barbacoa 50 g Facundo",
+      "preco": 0.55,
+      "url": "https://distribucionmayorista.online/es/snacks-extrusionados/43-chaskis-barbacoa-50g-8413671022066.html",
+      "tipo": "oferta vending",
+      "segmentos": [
+        "obras"
+      ],
+      "porque": "Salgado com sabor forte e embalagem maior, ao gosto do público das obras.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "unidadesCaixa": 24
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Bebida de Piña y Naranja 240 ml Del Monte",
+      "preco": 0.47,
+      "url": "https://distribucionmayorista.online/es/zumos-y-batidos/4418-bebida-de-zumo-de-pina-y-naranja-240-ml-del-monte.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "industria",
+        "loja-pokemon"
+      ],
+      "porque": "Sumo de marca conhecida para variar dos Frisumo/Fresky.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 25.4,
+      "unidadesCaixa": 24,
+      "comparacao": "Custo atual: Frisumo lata 0,375 €, Fresky 20 cl 0,20 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Bolsas Lacasitos / Conguitos 45 g (expositor 48)",
+      "preco": 0.561,
+      "url": "https://distribucionmayorista.online/es/chocolates/4201-expositor-24-bolsas-lacasitos-45-gr-24-bolsas-conguitos-45-gr.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Chocolate em bolsa para ir petiscando durante os torneios, sem sujar as cartas.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 15,
+      "unidadesCaixa": 48
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Barquillos Cacao Cuétara 2 barritas 21 g",
+      "preco": 0.2,
+      "url": "https://distribucionmayorista.online/es/chocolatinas/4092-barquillos-cacao-cuetara-2-barritas-21-g-8434165677227.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Muito barato: permite um produto de preço baixo, pago com moedas pelos mais novos.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "desconto": 20,
+      "unidadesCaixa": 51
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Mentos Berry Mix 37,5 g",
+      "preco": 0.355,
+      "url": "https://distribucionmayorista.online/es/caramelos/1644-mentos-berry-mix-375g-87345070.html",
+      "tipo": "destacado",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Doce que não suja as mãos, adequado a quem está a jogar às cartas.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "unidadesCaixa": 20
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Torcidas Fresa Fini 75 g",
+      "preco": 0.5,
+      "url": "https://distribucionmayorista.online/es/gominolas/4616-torcidas-fresa-fini-75g.html",
+      "tipo": "novidade",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Gomas: um dos produtos que o público jovem procura.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "comparacao": "Custo atual: Vidal Mega Sweet Mix 0,46 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Milka Tuc 35 g",
+      "preco": 0.51,
+      "url": "https://distribucionmayorista.online/es/chocolatinas/181-milka-tuc-35g-7622210287823.html",
+      "tipo": "destacado",
+      "segmentos": [
+        "industria",
+        "loja-pokemon"
+      ],
+      "porque": "Doce/salgado de marca, novidade no sortido para quem compra todos os dias.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13",
+      "unidadesCaixa": 20
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Milka Lotus Biscoff 90 g",
+      "preco": 0.85,
+      "url": "https://distribucionmayorista.online/es/chocolates/4619-milka-lotus-biscoff-90g.html",
+      "tipo": "novidade",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Produto da moda (Biscoff), bom para atrair curiosidade; tablete grande, preço de venda mais alto.",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Sandwich Bacon Barbacoa 135 g",
+      "preco": null,
+      "url": "https://distribucionmayorista.online/es/sandwiches-vending/4613-sandwich-bacon-barbacoa-135g-8437000199786.html",
+      "tipo": "novidade",
+      "segmentos": [
+        "obras"
+      ],
+      "porque": "Sandes de longa duração para vending: alternativa aos frescos para matar a fome nas obras. O site mostra 45,36 € (por caixa, a confirmar quantas unidades).",
+      "vistoPrimeiro": "2026-12-13",
+      "vistoUltimo": "2026-12-13"
+    }
+  ]
+}
