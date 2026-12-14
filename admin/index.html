@@ -3363,7 +3363,7 @@
     reposicaoLoaded = true;
     iniciarPainelLayouts();
     document.getElementById('gerarPdfBtn').addEventListener('click', calcularNecessidadesReposicao);
-    document.getElementById('gerarPdfFinalBtn').addEventListener('click', construirEGerarPDF);
+    document.getElementById('gerarPdfFinalBtn').addEventListener('click', async () => { await garantirCalculoAtualizado(); construirEGerarPDF(); });
     document.getElementById('checklistMarcarTodos').addEventListener('click', () => {
       document.querySelectorAll('.checklist-local').forEach(el => { el.checked = true; });
       agendarRota();
@@ -3628,7 +3628,36 @@
   // Guarda o último cálculo (locais + itens), para o botão "Gerar PDF" usar o que estiver marcado nos checkboxes
   let ultimoCalculoReposicao = null;
 
-  async function calcularNecessidadesReposicao() {
+  // As trocas de layout e os frescos fora de validade entram no CÁLCULO (mudam o que levar e os canais).
+  // Esta assinatura diz com que opções foi feito o último cálculo; se mudarem depois, o cálculo é refeito
+  // (antes, marcar uma troca depois de calcular não fazia nada e a troca não saía no PDF).
+  function assinaturaOpcoesReposicao() {
+    const trocas = Array.from(document.querySelectorAll('.repo-usar-layout:checked')).map(el => el.value).sort();
+    const frescos = !!(document.getElementById('repoFrescosValidade') || {}).checked;
+    return JSON.stringify({ trocas, frescos });
+  }
+  let recalculoOpcoesTimer = null;
+  function opcoesReposicaoMudaram() {
+    if (!ultimoCalculoReposicao) return; // ainda não se calculou: as opções entram quando se carregar em "Calcular"
+    clearTimeout(recalculoOpcoesTimer);
+    recalculoOpcoesTimer = setTimeout(() => calcularNecessidadesReposicao({ manterSelecao: true }), 300);
+  }
+  // antes de gerar o PDF / enviar o plano: se as opções mudaram desde o cálculo, recalcula primeiro
+  async function garantirCalculoAtualizado() {
+    if (!ultimoCalculoReposicao || ultimoCalculoReposicao.assinatura === assinaturaOpcoesReposicao()) return;
+    clearTimeout(recalculoOpcoesTimer);
+    await calcularNecessidadesReposicao({ manterSelecao: true });
+  }
+
+  async function calcularNecessidadesReposicao(opcoes) {
+    const manterSelecao = !!(opcoes && opcoes.manterSelecao) && !!ultimoCalculoReposicao;
+    // locais que estavam marcados / existiam / tinham troca no cálculo anterior (para não perder a seleção ao recalcular)
+    const antes = manterSelecao ? {
+      marcados: new Set(Array.from(document.querySelectorAll('.checklist-local:checked')).map(el => (ultimoCalculoReposicao.locaisOrdenados[Number(el.value)] || {}).local)),
+      todos: new Set(ultimoCalculoReposicao.locaisOrdenados.map(l => l.local)),
+      comTroca: new Set(ultimoCalculoReposicao.locaisOrdenados.filter(l => l.temTroca).map(l => l.local)),
+    } : null;
+    const assinatura = assinaturaOpcoesReposicao();
     const btn = document.getElementById('gerarPdfBtn');
     const msg = document.getElementById('gerarPdfMsg');
     const checklistWrap = document.getElementById('checklistLocaisWrap');
@@ -3751,7 +3780,7 @@
 
       if (!itens.length && !maquinasTroca.size) {
         if (gridSC) {
-          ultimoCalculoReposicao = { locaisOrdenados: [], semStockTotal, gridSC, ajusteLayout };
+          ultimoCalculoReposicao = { locaisOrdenados: [], semStockTotal, gridSC, ajusteLayout, assinatura };
           document.getElementById('checklistLocais').innerHTML = '<div style="font-size:12px;color:var(--muted);">Nada a repor nos restantes produtos.</div>';
           renderGridSmartcake(gridSC);
           checklistWrap.style.display = 'block'; agendarRota();
@@ -3759,6 +3788,7 @@
           msg.textContent = 'Só há Smartcake para dividir pelas máquinas.';
           return;
         }
+        ultimoCalculoReposicao = null; // não fica um cálculo antigo (ex.: com uma troca entretanto desmarcada)
         msg.style.color = 'var(--positive)';
         msg.textContent = 'Nada a repor de momento — todas as máquinas dentro do esperado.';
         return;
@@ -3787,7 +3817,7 @@
           nivel: idx < 4 ? 'VISITAR AMANHÃ' : idx < 7 ? 'VISITAR EM BREVE' : 'SEM URGÊNCIA POR AGORA',
         }));
 
-      ultimoCalculoReposicao = { locaisOrdenados, semStockTotal, gridSC, ajusteLayout, armazem7, maquinasTroca };
+      ultimoCalculoReposicao = { locaisOrdenados, semStockTotal, gridSC, ajusteLayout, armazem7, maquinasTroca, assinatura };
       renderGridSmartcake(gridSC);
 
       // pré-marca conforme o "Nº de locais" (se preenchido); senão marca todos
@@ -3796,7 +3826,9 @@
 
       const checklist = document.getElementById('checklistLocais');
       checklist.innerHTML = locaisOrdenados.map((l, idx) => {
-        const marcado = (nrMaquinas > 0 ? idx < nrMaquinas : true) || l.temTroca; // com troca de layout marcada vai sempre
+        let marcado = (nrMaquinas > 0 ? idx < nrMaquinas : true) || l.temTroca; // com troca de layout marcada vai sempre
+        // ao recalcular por causa de uma troca: mantém a seleção anterior e junta os locais que passaram a ter troca
+        if (antes && antes.todos.has(l.local)) marcado = antes.marcados.has(l.local) || (l.temTroca && !antes.comTroca.has(l.local));
         const corNivel = l.nivel === 'VISITAR AMANHÃ' ? 'var(--negative)' : l.nivel === 'VISITAR EM BREVE' ? '#C7710A' : 'var(--muted)';
         return `
           <label style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer;">
@@ -3809,7 +3841,8 @@
       }).join('');
       checklistWrap.style.display = 'block'; agendarRota();
       msg.style.color = 'var(--muted)';
-      msg.textContent = `${locaisOrdenados.length} locais com necessidade de reposição. Confirma a seleção abaixo.` +
+      msg.textContent = (manterSelecao ? 'Cálculo atualizado com as trocas de layout / frescos escolhidos. ' : '') +
+        `${locaisOrdenados.length} locais com necessidade de reposição. Confirma a seleção abaixo.` +
         (maquinasIgnoradas.size ? ` Máquinas ignoradas: ${Array.from(maquinasIgnoradas).sort().join(', ')}.` : '');
     } catch (err) {
       msg.style.color = 'var(--negative)';
@@ -6634,7 +6667,10 @@
     wrap.dataset.pronto = '1';
     wrap.querySelectorAll('.repo-usar-layout').forEach(el => el.addEventListener('change', () => {
       try { localStorage.setItem('repoUsarLayout', JSON.stringify(Array.from(wrap.querySelectorAll('.repo-usar-layout:checked')).map(x => x.value))); } catch {}
+      opcoesReposicaoMudaram();
     }));
+    const frescos = document.getElementById('repoFrescosValidade');
+    if (frescos) frescos.addEventListener('change', opcoesReposicaoMudaram);
     wrap.style.display = 'block';
   }
 
@@ -8389,6 +8425,7 @@
     const msg = document.getElementById('eqPlanoMsg');
     const btn = document.getElementById('eqPlanoEnviarBtn');
     try {
+      await garantirCalculoAtualizado();
       await carregarMoradasRota(); // locais da rota (mesmos ids das etiquetas QR)
       const plano = eqMontarPlano();
       const data = document.getElementById('eqPlanoData').value;
