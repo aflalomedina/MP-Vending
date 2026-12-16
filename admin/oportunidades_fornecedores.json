@@ -1,12 +1,12 @@
 {
   "nota": "Revisão diária dos sites dos fornecedores (tarefa agendada). Só snacks e bebidas frias. Preços por unidade, sem IVA, como aparecem no site (\"desde\"). Itens que deixam de aparecer durante 14 dias saem da lista.",
-  "atualizadoEm": "2026-12-15",
+  "atualizadoEm": "2026-12-16",
   "fontes": [
     {
       "nome": "Distribución Mayorista",
       "url": "https://distribucionmayorista.online",
       "estado": "ok",
-      "nota": "lidas as páginas em inglês (novidades, ofertas p.1, ofertas vending p.1, destacados); as versões em espanhol e as páginas 2–3 não foram lidas hoje"
+      "nota": "as páginas em espanhol não abriram hoje; lidas as versões em inglês (novidades, ofertas p.1, ofertas vending 255 e 490 p.1, destacados); páginas 2–3 não lidas"
     },
     {
       "nome": "Vendin-Go",
@@ -18,7 +18,7 @@
       "nome": "Continente",
       "url": "https://www.continente.pt",
       "estado": "ok",
-      "nota": "só o Guaraná Antarctica (pack 6 a 4,15 €) fica abaixo do custo; snacks de chocolate e salgados sem promoções úteis; página de refrigerantes possivelmente em cópia guardada"
+      "nota": "lidas as promoções de refrigerantes, snacks de chocolate e salgados; só Sumol e Guaraná (pack 6 a 4,15 €) ficam abaixo do custo; chocolates e salgados sem promoções úteis"
     }
   ],
   "itens": [
@@ -34,7 +34,7 @@
       ],
       "porque": "Refrigerante de marca conhecida e mais barato do que os que temos; formato sleek igual à 7Up.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 30,
       "unidadesCaixa": 24,
       "comparacao": "Custo atual: 7Up Sleek 0,43 €, Coca-Cola lata 0,45–0,66 €"
@@ -50,7 +50,7 @@
       ],
       "porque": "Sabor diferente, apelativo para o público jovem da loja Pokémon.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 30,
       "unidadesCaixa": 24
     },
@@ -65,7 +65,7 @@
       ],
       "porque": "Opção sem açúcar para quem compra todos os dias na fábrica.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 30,
       "unidadesCaixa": 24
     },
@@ -80,7 +80,7 @@
       ],
       "porque": "Energética de marca, mais cara do que a Hell mas permite um preço de venda mais alto. Testar num canal em obras onde a Hell vende bem.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "unidadesCaixa": 24,
       "comparacao": "Custo atual: Hell 250 ml 0,56–0,64 €"
     },
@@ -97,7 +97,7 @@
       ],
       "porque": "Chocolate de marca mais barato do que o Kit Kat e o Lion: dá mais margem ao mesmo preço de venda.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "unidadesCaixa": 30,
       "comparacao": "Custo atual: Kit Kat 0,47 €, Lion 0,45 €"
     },
@@ -129,7 +129,7 @@
       ],
       "porque": "Salgado diferente das batatas habituais, a preço semelhante.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 15,
       "unidadesCaixa": 20,
       "comparacao": "Custo atual: Batatas Super Douradas 40 g 0,50 €"
@@ -145,7 +145,7 @@
       ],
       "porque": "Salgado com sabor forte e embalagem maior, ao gosto do público das obras.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "unidadesCaixa": 24
     },
     {
@@ -176,7 +176,7 @@
       ],
       "porque": "Chocolate em bolsa para ir petiscando durante os torneios, sem sujar as cartas.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 15,
       "unidadesCaixa": 48
     },
@@ -191,7 +191,7 @@
       ],
       "porque": "Muito barato: permite um produto de preço baixo, pago com moedas pelos mais novos.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 20,
       "unidadesCaixa": 51
     },
@@ -206,7 +206,7 @@
       ],
       "porque": "Doce que não suja as mãos, adequado a quem está a jogar às cartas.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "unidadesCaixa": 20
     },
     {
@@ -220,7 +220,7 @@
       ],
       "porque": "Gomas: um dos produtos que o público jovem procura.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "comparacao": "Custo atual: Vidal Mega Sweet Mix 0,46 €"
     },
     {
@@ -235,7 +235,7 @@
       ],
       "porque": "Doce/salgado de marca, novidade no sortido para quem compra todos os dias.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "unidadesCaixa": 20
     },
     {
@@ -249,7 +249,7 @@
       ],
       "porque": "Produto da moda (Biscoff), bom para atrair curiosidade; tablete grande, preço de venda mais alto.",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
     },
     {
       "fornecedor": "Distribución Mayorista",
@@ -262,7 +262,7 @@
       ],
       "porque": "Sandes de longa duração para vending: alternativa aos frescos para matar a fome nas obras. O site mostra 45,36 € (por caixa, a confirmar quantas unidades).",
       "vistoPrimeiro": "2026-12-13",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
     },
     {
       "fornecedor": "Distribución Mayorista",
@@ -276,7 +276,7 @@
       ],
       "porque": "Metade do custo da Oreo que já vendemos: bolacha de marca que os mais novos procuram e que dá variedade a quem compra todos os dias.",
       "vistoPrimeiro": "2026-12-14",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 52.4,
       "comparacao": "Custo atual: Oreo original 66 g 0,41 €"
     },
@@ -293,7 +293,7 @@
       ],
       "porque": "Barra de chocolate de marca mais barata do que Kit Kat e Lion, para o reforço a meio da tarde.",
       "vistoPrimeiro": "2026-12-14",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 18.3,
       "comparacao": "Custo atual: Kit Kat 0,47 €, Lion 0,45 €"
     },
@@ -308,7 +308,7 @@
       ],
       "porque": "Energética grande (500 ml) e de marca, a ideia 'Monster como alternativa à Hell' do perfil das obras, com 20 % de desconto.",
       "vistoPrimeiro": "2026-12-14",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 20,
       "comparacao": "Custo atual: Hell 250 ml 0,56–0,64 €"
     },
@@ -324,7 +324,7 @@
       ],
       "porque": "Batata frita mais barata do que as Super Douradas, para os salgados que as obras e a fábrica procuram.",
       "vistoPrimeiro": "2026-12-14",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 15,
       "comparacao": "Custo atual: Batatas Super Douradas 40 g 0,50 €"
     },
@@ -339,7 +339,7 @@
       ],
       "porque": "Bebida divertida de marca conhecida pelos mais novos; diferencia a máquina da loja Pokémon (há também cereja e uva).",
       "vistoPrimeiro": "2026-12-14",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "desconto": 30
     },
     {
@@ -355,7 +355,7 @@
       ],
       "porque": "Variante do Lion, que já vende bem em todos os locais, a custo mais baixo por barra (confirmar formato: o site indica 155 g).",
       "vistoPrimeiro": "2026-12-14",
-      "vistoUltimo": "2026-12-15",
+      "vistoUltimo": "2026-12-16",
       "comparacao": "Custo atual: Lion 42 g 0,45 €"
     },
     {
@@ -372,7 +372,7 @@
       "porque": "Variante branca do Lion, que já vende em todos os locais, a custo mais baixo por barra: boa para rodar sortido (confirmar formato: o site indica 150 g).",
       "comparacao": "Custo atual: Lion 42 g 0,45 €",
       "vistoPrimeiro": "2026-12-15",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
     },
     {
       "fornecedor": "Distribución Mayorista",
@@ -387,7 +387,7 @@
       "desconto": 20.7,
       "comparacao": "Custo atual: Coca-Cola lata 33 cl 0,45–0,66 €",
       "vistoPrimeiro": "2026-12-15",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
     },
     {
       "fornecedor": "Distribución Mayorista",
@@ -402,7 +402,7 @@
       "porque": "Laranjada de marca mais barata do que a Sumol que já vendemos, para variar os refrigerantes com açúcar.",
       "comparacao": "Custo atual: Sumol Laranja lata 0,58 €",
       "vistoPrimeiro": "2026-12-15",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
     },
     {
       "fornecedor": "Distribución Mayorista",
@@ -418,7 +418,7 @@
       "desconto": 15,
       "comparacao": "Custo atual: Batatas Super Douradas 40 g 0,50 €",
       "vistoPrimeiro": "2026-12-15",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
     },
     {
       "fornecedor": "Distribución Mayorista",
@@ -432,7 +432,7 @@
       "porque": "Chupa-chupa apito muito barato e divertido: produto de moedas para os mais novos da loja Pokémon.",
       "desconto": 20.8,
       "vistoPrimeiro": "2026-12-15",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
     },
     {
       "fornecedor": "Continente",
@@ -448,7 +448,100 @@
       "unidadesCaixa": 6,
       "comparacao": "Custo atual: Guaraná Antarctica lata 0,595 €",
       "vistoPrimeiro": "2026-12-15",
-      "vistoUltimo": "2026-12-15"
+      "vistoUltimo": "2026-12-16"
+    },
+    {
+      "fornecedor": "Continente",
+      "produto": "Sumol Laranja lata 33 cl (pack 6)",
+      "preco": 0.56,
+      "url": "https://continente.pt/bebidas-e-garrafeira/sumos-e-refrigerantes/refrigerantes-com-gas/menos-que-pvpr",
+      "tipo": "promoção Continente",
+      "segmentos": [
+        "obras",
+        "industria",
+        "loja-pokemon"
+      ],
+      "porque": "Pack de 6 a 4,15 € (0,69 €/lata com IVA ≈ 0,56 € sem IVA, sem depósito): ligeiramente abaixo do custo atual do Sumol, que está nos padrões dos três públicos. Confirmar na loja (o site mostrava \"Indisponível\").",
+      "vistoPrimeiro": "2026-12-16",
+      "vistoUltimo": "2026-12-16",
+      "desconto": 15,
+      "unidadesCaixa": 6,
+      "comparacao": "Custo atual: Sumol Laranja lata 0,58 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Fritos Barbacoa 60 g",
+      "preco": 0.64,
+      "url": "https://distribucionmayorista.online/en/extruded-snacks/101-fritos-barbecue-60g-8413671020017.html",
+      "tipo": "oferta vending",
+      "segmentos": [
+        "obras"
+      ],
+      "porque": "Salgado de sabor forte e embalagem grande para saciar a fome nas pausas das obras; no inverno pode ocupar um canal tirado aos refrigerantes.",
+      "vistoPrimeiro": "2026-12-16",
+      "vistoUltimo": "2026-12-16",
+      "unidadesCaixa": 24,
+      "comparacao": "Custo atual: Batatas Super Douradas 40 g 0,50 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Picoteo Party Mix 50 g Tosfrit",
+      "preco": 0.455,
+      "url": "https://distribucionmayorista.online/en/extruded-snacks/2179-picoteo-party-mix-50g-tosfrit-8422114731274.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "obras",
+        "industria"
+      ],
+      "porque": "Mistura de salgados a preço de batata pequena, boa para rodar sortido na fábrica, onde compram sempre os mesmos.",
+      "vistoPrimeiro": "2026-12-16",
+      "vistoUltimo": "2026-12-16",
+      "desconto": 15,
+      "comparacao": "Custo atual: Batatas Super Douradas 40 g 0,50 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Cookies Príncipe 80 g",
+      "preco": 0.59,
+      "url": "https://distribucionmayorista.online/en/sweet-cookies/485-cookies-principe-80g-7622210138309.html",
+      "tipo": "destacado",
+      "segmentos": [
+        "industria",
+        "loja-pokemon"
+      ],
+      "porque": "Bolachas de marca conhecida das crianças (padrão \"cookies\"), alternativa às Kings para dar variedade.",
+      "vistoPrimeiro": "2026-12-16",
+      "vistoUltimo": "2026-12-16",
+      "comparacao": "Custo atual: Kings Soft Cookies 40 g 0,40 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Hershey's Cookies 'n' Creme 40 g",
+      "preco": 0.9,
+      "url": "https://distribucionmayorista.online/en/chocolate/4240-hersey-s-cookies-n-crema-40-g.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Chocolate americano diferente, apelativo para colecionadores e jovens nos dias de campeonato; permite preço de venda alto.",
+      "vistoPrimeiro": "2026-12-16",
+      "vistoUltimo": "2026-12-16",
+      "desconto": 29.7,
+      "comparacao": "Custo atual: Kinder Bueno White 0,795 €"
+    },
+    {
+      "fornecedor": "Distribución Mayorista",
+      "produto": "Triple Power Push Pop BCB",
+      "preco": 0.812,
+      "url": "https://distribucionmayorista.online/en/sweets/4058-triple-power-push-pop-bcb-5011053021053.html",
+      "tipo": "oferta",
+      "segmentos": [
+        "loja-pokemon"
+      ],
+      "porque": "Doce divertido para as crianças que vêm com os pais à loja Pokémon; com 30 % de desconto.",
+      "vistoPrimeiro": "2026-12-16",
+      "vistoUltimo": "2026-12-16",
+      "desconto": 30
     }
   ]
 }
