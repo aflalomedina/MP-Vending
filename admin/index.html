@@ -453,6 +453,8 @@
     #smartcakeGridTabela td.num { align-items: center; }
     .cards-mobile td:first-child { grid-column: 1 / -1; font-weight: 600; font-size: 13.5px; text-align: left; }
     .cards-mobile td:first-child::before { content: none; }
+    #vendasAnoWrap td:first-child > div { flex: 1; min-width: 0; }
+    #vendasAnoWrap td:empty { display: none; }
 
     /* lista de tarefas: cartão por tarefa (checkbox + título, depois detalhes, depois ações) */
     .tarefas-mobile { max-height: none !important; }
@@ -1028,6 +1030,18 @@
       <h2>Valor em cofre por máquina</h2>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Dados ao vivo — atualizado a cada visita ao painel.</div>
       <div class="table-wrap cards-mobile" id="valorCofreWrap"><div class="state small">a carregar…</div></div>
+    </div>
+
+    <div class="panel full" id="vendasAnoPanel">
+      <h2>Vendas por máquina — total do ano</h2>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:13px;color:var(--muted);">
+        <label>Ano: <select id="vendasAnoAno" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;"></select></label>
+        <label>Tipo: <select id="vendasAnoTipo" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;font-family:inherit;font-size:13px;">
+          <option value="">Todas</option><option value="cafe">Café</option><option value="snacks">Snacks</option>
+        </select></label>
+      </div>
+      <div id="vendasAnoNota" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
+      <div class="table-wrap cards-mobile" id="vendasAnoWrap"><div class="state small">a carregar…</div></div>
     </div>
 
     <div class="panel full">
@@ -2167,6 +2181,105 @@
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'pdvMesPesquisa') desenharReceitaPDVMes();
   });
+
+  // ===== Vendas por máquina — total do ano =====
+  // Em cada dia usa-se a fonte mais completa: o resumo diário (HISTORICO.porMaquina) ou a base de dados D1 (vendas linha a linha).
+  // Os dias sem detalhe por máquina (antes de 15/06/2026) ficam numa linha à parte, para o total bater certo com a receita do ano.
+  // Se um dia forem importados para a D1 (admin/dados.html), passam automaticamente para as máquinas.
+  const vendasAnoD1 = {}; // ano -> Promise<{ dias: { data: { matricula: valor } }, erro }>
+  let vendasAnoPedido = 0;
+
+  function carregarVendasAnoD1(ano) {
+    if (vendasAnoD1[ano]) return vendasAnoD1[ano];
+    // por trimestre, porque /api/dados/consulta devolve no máximo 5000 linhas.
+    // MAX por origem: se o mesmo dia tiver vindo do CSV e da captura automática, não conta a dobrar.
+    const trimestres = [['01-01', '03-31'], ['04-01', '06-30'], ['07-01', '09-30'], ['10-01', '12-31']];
+    vendasAnoD1[ano] = Promise.all(trimestres.map(([de, ate]) => pubConsulta(
+      `SELECT data, maquina, MAX(v) AS v FROM (SELECT data, maquina, origem, SUM(valor) AS v FROM vendas WHERE data BETWEEN '${ano}-${de}' AND '${ano}-${ate}' AND maquina <> '' GROUP BY data, maquina, origem) GROUP BY data, maquina`
+    ))).then(partes => {
+      const dias = {};
+      for (const r of partes.flat()) (dias[r.data] = dias[r.data] || {})[r.maquina] = Number(r.v) || 0;
+      return { dias, erro: null };
+    }).catch(err => { delete vendasAnoD1[ano]; return { dias: {}, erro: err.message }; });
+    return vendasAnoD1[ano];
+  }
+
+  function calcularVendasAno(ano, diasD1) {
+    const somar = (o) => Object.entries(o || {}).reduce((s, [m, v]) => MAQUINAS_EXCLUIDAS.has(m) ? s : s + (Number(v) || 0), 0);
+    const datas = new Set([...Object.keys(HISTORICO), ...Object.keys(diasD1)].filter(d => d.startsWith(ano + '-')));
+    const maquinas = new Map();
+    const semDetalhe = [];
+    let total = 0, semMaquina = 0;
+    for (const d of Array.from(datas).sort()) {
+      const h = HISTORICO[d] || {};
+      const somaH = somar(h.porMaquina), somaD = somar(diasD1[d]);
+      const detalhe = somaD > somaH ? diasD1[d] : (h.porMaquina || {});
+      const atribuido = Math.max(somaH, somaD);
+      const receita = Math.max(Number(h.receitaTotal) || 0, atribuido);
+      total += receita;
+      semMaquina += receita - atribuido;
+      if (receita > 0 && !atribuido) semDetalhe.push(d);
+      for (const [m, bruto] of Object.entries(detalhe)) {
+        const v = Number(bruto) || 0;
+        if (MAQUINAS_EXCLUIDAS.has(m) || !v) continue;
+        const e = maquinas.get(m) || { maquina: m, total: 0, desde: d, meses: new Set(), locais: new Map() };
+        const local = pdvLabelEm(m, d);
+        e.total += v;
+        e.meses.add(d.slice(0, 7));
+        e.locais.set(local, (e.locais.get(local) || 0) + v);
+        maquinas.set(m, e);
+      }
+    }
+    return { total, semMaquina, semDetalhe, maquinas: Array.from(maquinas.values()).sort((a, b) => b.total - a.total) };
+  }
+
+  async function renderVendasAno() {
+    const selAno = document.getElementById('vendasAnoAno'), selTipo = document.getElementById('vendasAnoTipo');
+    const wrap = document.getElementById('vendasAnoWrap'), nota = document.getElementById('vendasAnoNota');
+    if (!selAno.options.length) {
+      const anos = Array.from(new Set([todayStr().slice(0, 4), ...Object.keys(HISTORICO).map(d => d.slice(0, 4))])).sort().reverse();
+      selAno.innerHTML = anos.map(a => `<option value="${a}">${a}</option>`).join('');
+      selAno.onchange = renderVendasAno;
+      selTipo.onchange = renderVendasAno;
+    }
+    const ano = selAno.value, tipo = selTipo.value, pedido = ++vendasAnoPedido;
+    const d1 = await carregarVendasAnoD1(ano);
+    if (pedido !== vendasAnoPedido) return; // entretanto mudou o filtro
+    const r = calcularVendasAno(ano, d1.dias);
+    const lista = r.maquinas.filter(e => !tipo || (tipo === 'snacks') === isSnackMachine(e.maquina));
+    const ddmm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+    const IVA = 1.13;
+
+    const notas = [`Valores com IVA; a coluna "s/ IVA" usa 13%. Total de ${ano}: <strong>${fmtEUR(r.total)}</strong>.`];
+    if (r.semDetalhe.length) notas.push(`⚠️ ${r.semDetalhe.length} dias (entre ${ddmm(r.semDetalhe[0])} e ${ddmm(r.semDetalhe[r.semDetalhe.length - 1])}) não têm detalhe por máquina: o total das máquinas mais antigas está incompleto.`);
+    if (d1.erro) notas.push(`A base de dados de vendas não respondeu; a usar só os resumos diários.`);
+    nota.innerHTML = notas.join('<br>');
+    if (!lista.length) {
+      wrap.innerHTML = '<div class="state small">Sem vendas por máquina para esta escolha.</div>';
+      return;
+    }
+
+    const soma = lista.reduce((s, e) => s + e.total, 0), max = lista[0].total;
+    const linhaExtra = (nome, v, estilo) => `<tr style="${estilo}"><td>${nome}</td><td class="num">${fmtEUR(v)}</td><td class="num">${fmtEUR(v / IVA)}</td><td class="num">${r.total ? (v / r.total * 100).toFixed(1) : '0.0'}%</td><td class="num"></td><td class="num"></td></tr>`;
+    wrap.innerHTML = `
+      <table>
+        <thead><tr><th>Máquina</th><th class="num">Total no ano</th><th class="num">s/ IVA</th><th class="num">% do total</th><th class="num">Média/mês</th><th class="num">Dados desde</th></tr></thead>
+        <tbody>
+          ${lista.map((e, i) => `<tr>
+            <td><div>${i + 1}. ${escapeHtml(machineLabel(e.maquina))}${maqTag(e.maquina)}
+              ${e.locais.size > 1 || !e.locais.has(pdvLabel(e.maquina)) ? `<div style="font-size:11px;font-weight:400;color:var(--muted);">${Array.from(e.locais.entries()).map(([l, v]) => `${escapeHtml(l)}: ${fmtEUR(v)}`).join(' · ')}</div>` : ''}
+              <div style="height:5px;background:var(--line);border-radius:3px;margin-top:5px;"><div style="height:5px;width:${Math.max(1, e.total / max * 100)}%;background:${isSnackMachine(e.maquina) ? '#FF9F1C' : '#C7710A'};border-radius:3px;"></div></div></div></td>
+            <td class="num" style="font-weight:600;">${fmtEUR(e.total)}</td>
+            <td class="num">${fmtEUR(e.total / IVA)}</td>
+            <td class="num">${(e.total / r.total * 100).toFixed(1)}%</td>
+            <td class="num" title="Total a dividir pelos meses com vendas">${fmtEUR(e.total / e.meses.size)}</td>
+            <td class="num">${ddmm(e.desde)}</td>
+          </tr>`).join('')}
+          ${linhaExtra(tipo ? 'Total destas máquinas' : 'Total das máquinas', soma, 'font-weight:600;')}
+          ${!tipo && r.semMaquina >= 0.01 ? linhaExtra('Vendas sem máquina identificada', r.semMaquina, 'color:var(--muted);') + linhaExtra('Total do ano', r.total, 'font-weight:600;') : ''}
+        </tbody>
+      </table>`;
+  }
 
   async function renderValorCofre() {
     const wrap = document.getElementById('valorCofreWrap');
@@ -4358,6 +4471,7 @@
   let financeiroLoaded = false;
   function loadFinanceiroView() {
     if (financeiroLoaded) return;
+    if (Object.keys(HISTORICO).length) renderVendasAno(); // não depende de já haver vendas hoje
     if (!lastVendasRows.length) {
       document.getElementById('financeiroTableWrap').innerHTML = '<div class="state small">a carregar dados de vendas…</div>';
       return;
@@ -7516,6 +7630,8 @@
       document.getElementById('updatedAt').textContent =
         'atualizado às ' + agoraPT().toLocaleTimeString('pt-PT') + ' (hora PT)';
       saveSnapshot();
+      // se o Financeiro foi aberto antes de os dados chegarem, desenha-o agora
+      if (document.getElementById('view-financeiro').classList.contains('active')) loadFinanceiroView();
     } catch (err) {
       document.getElementById('updatedAt').textContent = 'erro ao atualizar';
       document.querySelector('main').insertAdjacentHTML(
